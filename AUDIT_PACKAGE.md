@@ -20,14 +20,18 @@
 | Reed-Solomon (GF(2⁸)) | Custom | `src/error_correction.rs` | Medium — custom impl, branchless GF mul |
 | SipHash-c-d | Custom | `src/siphash.rs` | Low — compute hardener, not security boundary |
 | Hybrid signing | Custom composition | `src/signing/hybrid/` | High — novel composition (binding, domain separation) |
+| Hybrid KEM (X25519 + sntrup761) | Custom composition | `src/kem/hybrid.rs` (`X25519NtruKem`) | High — combines external X25519 with custom sntrup761 via `combine_shared_secrets` (HKDF of both shared secrets) |
+| Tri-hybrid KEM (X25519 + sntrup761 + ML-KEM-768) | Custom composition | `src/kem/hybrid.rs` (`X25519NtruMlKemKem`, Suite 0x0003) | High — three-way shared-secret combination; deployed in `vallum` |
 | Seed blob format | Custom | `src/blob.rs` | Medium — persistence format (v2 `ORGB`) |
 | Compressed container | Custom | `src/compressed.rs` | Medium — chunked AEAD container |
 | Memory handling | Custom (mlock, zeroize) | `src/internal/mlock.rs`, `src/internal/zeroize.rs`, `src/seed/` | Medium — unsafe code |
 | Galois-field helpers | Custom | `src/error_correction.rs` | Low — branchless since Phase 12.1 |
 
-> There is **no hybrid KEM construction** in this crate — the only
-> compositions are hybrid *signing* and the compressed container. Earlier
-> drafts of this document listed a "Hybrid KEM" row in error.
+> Earlier revisions of this document stated "there is no hybrid KEM construction
+> in this crate" — that was an error, corrected 2026-11-30: `src/kem/hybrid.rs`
+> ships the X25519+sntrup761 and tri-hybrid KEMs (Suites 0x0001/0x0003) and is
+> in audit scope above. The only other compositions are hybrid *signing* and the
+> compressed container.
 >
 > **Standards posture:** non-NIST constructions in this crate are
 > *deliberate* — see `SECURITY.md` §"Standards Posture" for the per-item

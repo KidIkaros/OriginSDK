@@ -2,7 +2,7 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
-## [Unreleased]
+## [0.8.0] — 2026-11-30
 
 ### ⚠ BREAKING — hybrid signature wire format
 
@@ -23,6 +23,7 @@ was the security defect being fixed. Byte-level container layouts in
 specific error variants. The three-way Err/Ok(false)/Ok(true) split is gone.
 
 ### Security
+- **Fixed `DowngradePolicy::Minimum` numeric-discriminant downgrade vulnerability** (`src/algorithm_id.rs`). The old `alg as u16 >= *min as u16` comparison allowed `Minimum(Ed25519Falcon1024)` (0x0501) to accept strictly weaker `Ed25519Falcon512` (0x0502) and non-PQ `Ed25519Blake3` (0x0504). Replaced with domain-scoped `security_rank()`; `is_pq_hybrid()` and `has_digest_binding()` are now separate predicates (Audit Finding H-2). **Callers relying on the old weak ordering may now be rejected — this is the fix working, not a regression.**
 - **EC-Schnorr nonces are now deterministic** (EdDSA-style, derived from
   domain-separated hash of key+message). Eliminates RNG-failure/weakness
   key-recovery attacks on the proof system;  is now a pure function
@@ -30,9 +31,12 @@ specific error variants. The three-way Err/Ok(false)/Ok(true) split is gone.
 
 ### Added
 - CycloneDX 1.6 CBOM generation: `cargo run --bin cbom > cbom.json`, with
-  `ALL_ALGORITHM_IDS` as the drift-proof inventory source.
+  `ALL_ALGORITHM_IDS` as the drift-proof inventory source (40 assets at 0.8.0,
+  including ML-KEM-768, secp256r1/P-256, ChaCha40, and hybrid KEM suites 0x0001–0x0003).
 - `docs/RESEARCH-NOTE-cryptanalysis-evidence.md` — evidence-first design
   provenance; `STABILITY.md` reframed to rank evidence by independence.
+- `AlgorithmId` variants: `ChaCha40`, `MlKem768`, hybrid KEM suites
+  (`X25519NtruPrime`, `X25519MlKem768`, `X25519NtruPrimeMlKem768`), `Secp256r1`.
 
 ## [0.7.2] — 2026-09-27
 

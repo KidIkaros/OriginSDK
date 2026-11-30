@@ -1,6 +1,6 @@
 # Audit Note: Hybrid Signature Combiner — Separability Analysis
 
-**Date:** 2026-12-21 · **Scope:** `src/signing/hybrid/` · **Method:** literature-anchored
+**Date:** 2026-11-30 (corrected from an erroneous future date) · **Scope:** `src/signing/hybrid/` · **Method:** literature-anchored
 internal review (academic combiner-security literature — Bindel, Stebila,
 Hale lineage on signature non-separability — and composite-signature
 practices) · **Status:** internal finding, external review still required
@@ -29,7 +29,7 @@ presented as a valid standalone signature on the same message.
 4. **Verification hygiene** — constant-time digest comparison, fallible
    variants at every panic-capable site.
 
-## Finding H-1 (medium): component signatures are extractable
+## Finding H-1 (medium — mitigated in code 2026-11, external review pending): component signatures are extractable
 
 `Ed25519Falcon1024::sign` computes `ed25519_sk.sign(message)` and
 `falcon_sign(message)` over the raw message. Nothing in either signature
@@ -109,5 +109,10 @@ component does not verify as a standalone signature over the raw message.
 
 ## Disposition
 
-Open. Awaiting owner decision on wire-format version bump (H-1 remediation)
-and external review. This note should ship with the audit package.
+H-1 mitigation is implemented in `src/signing/hybrid/constructions.rs`:
+construction-specific domain separators are now signed inside every component
+(wire-format breaking as of 2026-11). The remaining work is **external review**
+of that change via `AUDIT_PACKAGE.md`, plus an owner decision on whether any
+pre-change signatures need a compatibility path. H-2 (digest-binding
+constructions add no second unforgeability assumption) remains an informational
+naming/docs task. This note should ship with the audit package.

@@ -39,6 +39,8 @@ pub enum AlgorithmId {
     XChaCha20Poly1305Native = 0x0102,
     /// ChaCha20-BLAKE3 (committing AEAD)
     ChaCha20Blake3 = 0x0103,
+    /// ChaCha40 (512-bit key, 40-round PQ-hardened stream cipher)
+    ChaCha40 = 0x0104,
 
     // ── KDF (0x02xx) ───────────────────────────────────────────────────
     /// Argon2id password-based KDF
@@ -95,12 +97,22 @@ pub enum AlgorithmId {
     NtruPrime = 0x0601,
     /// X25519 (via external crate)
     X25519 = 0x0602,
+    /// ML-KEM-768 (FIPS 203, via `ml-kem`)
+    MlKem768 = 0x0603,
+    /// Hybrid KEM: X25519 + sntrup761
+    X25519NtruPrime = 0x0604,
+    /// Hybrid KEM: X25519 + ML-KEM-768
+    X25519MlKem768 = 0x0605,
+    /// Tri-hybrid KEM: X25519 + sntrup761 + ML-KEM-768
+    X25519NtruPrimeMlKem768 = 0x0606,
 
-    // ── Custom curves (0x07xx) ─────────────────────────────────────────
+    // ── Custom & interop curves (0x07xx) ───────────────────────────────
     /// Curve41417 (Ed41417)
     Ed41417 = 0x0701,
     /// secp256k1 (arithmetic via `k256`)
     Secp256k1 = 0x0702,
+    /// secp256r1 / P-256 (ES256, via `p256`)
+    Secp256r1 = 0x0703,
 
     // ── DRBG (0x08xx) ──────────────────────────────────────────────────
     /// ChaCha20-DRBG (custom)
@@ -151,6 +163,7 @@ impl AlgorithmId {
             Self::XChaCha20Poly1305 => "XChaCha20-Poly1305",
             Self::XChaCha20Poly1305Native => "XChaCha20-Poly1305 (native)",
             Self::ChaCha20Blake3 => "ChaCha20-BLAKE3",
+            Self::ChaCha40 => "ChaCha40",
             Self::Argon2id => "Argon2id",
             Self::HkdfSha3_256 => "HKDF-SHA3-256",
             Self::HkdfSha3_512 => "HKDF-SHA3-512",
@@ -174,8 +187,13 @@ impl AlgorithmId {
             Self::Ed25519Skein512 => "Ed25519+Skein-512",
             Self::NtruPrime => "NTRU Prime (sntrup761)",
             Self::X25519 => "X25519",
+            Self::MlKem768 => "ML-KEM-768",
+            Self::X25519NtruPrime => "X25519+sntrup761",
+            Self::X25519MlKem768 => "X25519+ML-KEM-768",
+            Self::X25519NtruPrimeMlKem768 => "X25519+sntrup761+ML-KEM-768",
             Self::Ed41417 => "Ed41417 (Curve41417)",
             Self::Secp256k1 => "secp256k1",
+            Self::Secp256r1 => "secp256r1 (P-256)",
             Self::ChaCha20Drbg => "ChaCha20-DRBG",
             Self::Poly1305 => "Poly1305",
             Self::SipHash => "SipHash-c-d",
@@ -190,6 +208,7 @@ impl AlgorithmId {
         matches!(
             self,
             Self::XChaCha20Poly1305Native
+                | Self::ChaCha40
                 | Self::NtruPrime
                 | Self::Ed41417
                 | Self::Secp256k1
@@ -201,17 +220,36 @@ impl AlgorithmId {
         )
     }
 
-    /// Whether this algorithm is a hybrid composition.
-    pub fn is_hybrid(self) -> bool {
+    /// Whether this algorithm is a true classical + post-quantum hybrid
+    /// combiner (two or more independent hardness assumptions).
+    pub fn is_pq_hybrid(self) -> bool {
         matches!(
             self,
             Self::Ed25519Falcon1024
                 | Self::Ed25519Falcon512
                 | Self::Ed448Falcon1024
-                | Self::Ed25519Blake3
-                | Self::Ed25519Shake256
-                | Self::Ed25519Skein512
+                | Self::X25519NtruPrime
+                | Self::X25519MlKem768
+                | Self::X25519NtruPrimeMlKem768
         )
+    }
+
+    /// Whether this algorithm pairs a classical signature with a secondary
+    /// message digest (audit Finding H-2: adds digest commitment, not a second
+    /// unforgeability assumption).
+    pub fn has_digest_binding(self) -> bool {
+        matches!(
+            self,
+            Self::Ed25519Blake3 | Self::Ed25519Shake256 | Self::Ed25519Skein512
+        )
+    }
+
+    /// Whether this algorithm is a hybrid or digest-bound composition.
+    ///
+    /// Note: callers requiring post-quantum dual-unforgeability should check
+    /// [`Self::is_pq_hybrid`] instead.
+    pub fn is_hybrid(self) -> bool {
+        self.is_pq_hybrid() || self.has_digest_binding()
     }
 
     /// CycloneDX primitive classification for CBOM generation.
@@ -220,6 +258,7 @@ impl AlgorithmId {
             Self::XChaCha20Poly1305 | Self::XChaCha20Poly1305Native | Self::ChaCha20Blake3 => {
                 "aead"
             }
+            Self::ChaCha40 => "stream-cipher",
             Self::Argon2id | Self::HkdfSha3_256 | Self::HkdfSha3_512 => "kdf",
             Self::Sha3_256 | Self::Sha3_512 | Self::Blake3 | Self::Skein512 | Self::Skein1024 => {
                 "hash"
@@ -232,18 +271,69 @@ impl AlgorithmId {
             | Self::SlhDsa
             | Self::MlDsa
             | Self::Ed41417
+            | Self::Secp256r1
             | Self::Ed25519Falcon1024
             | Self::Ed25519Falcon512
             | Self::Ed448Falcon1024
             | Self::Ed25519Blake3
             | Self::Ed25519Shake256
             | Self::Ed25519Skein512 => "signature",
-            Self::NtruPrime => "kem",
+            Self::NtruPrime
+            | Self::MlKem768
+            | Self::X25519NtruPrime
+            | Self::X25519MlKem768
+            | Self::X25519NtruPrimeMlKem768 => "kem",
             Self::X25519 => "key-agreement",
             Self::Secp256k1 => "signature",
             Self::ChaCha20Drbg => "drbg",
             Self::Poly1305 | Self::SipHash | Self::HmacSha3_256 => "mac",
             Self::SeedBlobV2 | Self::SeedBlobV1 => "other",
+        }
+    }
+
+    /// Domain-scoped security strength rank used by [`DowngradePolicy::Minimum`].
+    fn security_rank(self) -> (SecurityDomain, u16) {
+        match self {
+            // AEAD
+            Self::XChaCha20Poly1305 | Self::XChaCha20Poly1305Native => (SecurityDomain::Aead, 100),
+            Self::ChaCha20Blake3 => (SecurityDomain::Aead, 200),
+            // Stream cipher
+            Self::ChaCha40 => (SecurityDomain::StreamCipher, 100),
+            // KDF
+            Self::HkdfSha3_256 => (SecurityDomain::Kdf, 100),
+            Self::HkdfSha3_512 => (SecurityDomain::Kdf, 150),
+            Self::Argon2id => (SecurityDomain::Kdf, 200),
+            // Hash / XOF
+            Self::Sha3_256 | Self::Blake3 | Self::Shake256 => (SecurityDomain::Hash, 100),
+            Self::Sha3_512 | Self::Skein512 => (SecurityDomain::Hash, 150),
+            Self::Skein1024 => (SecurityDomain::Hash, 200),
+            // Signatures (digest-paired constructions carry classical unforgeability only)
+            Self::Ed25519
+            | Self::Secp256k1
+            | Self::Secp256r1
+            | Self::Ed25519Blake3
+            | Self::Ed25519Shake256
+            | Self::Ed25519Skein512 => (SecurityDomain::Signature, 100),
+            Self::Ed448 | Self::Ed41417 => (SecurityDomain::Signature, 150),
+            Self::Falcon512 | Self::SlhDsa => (SecurityDomain::Signature, 200),
+            Self::MlDsa | Self::Falcon1024 => (SecurityDomain::Signature, 250),
+            Self::Ed25519Falcon512 => (SecurityDomain::Signature, 300),
+            Self::Ed25519Falcon1024 => (SecurityDomain::Signature, 400),
+            Self::Ed448Falcon1024 => (SecurityDomain::Signature, 450),
+            // KEM / Key agreement
+            Self::X25519 => (SecurityDomain::Kem, 100),
+            Self::NtruPrime | Self::MlKem768 => (SecurityDomain::Kem, 200),
+            Self::X25519NtruPrime | Self::X25519MlKem768 => (SecurityDomain::Kem, 300),
+            Self::X25519NtruPrimeMlKem768 => (SecurityDomain::Kem, 400),
+            // DRBG
+            Self::ChaCha20Drbg => (SecurityDomain::Drbg, 100),
+            // MAC
+            Self::SipHash => (SecurityDomain::Mac, 50),
+            Self::Poly1305 => (SecurityDomain::Mac, 100),
+            Self::HmacSha3_256 => (SecurityDomain::Mac, 150),
+            // Persistence
+            Self::SeedBlobV1 => (SecurityDomain::Persistence, 100),
+            Self::SeedBlobV2 => (SecurityDomain::Persistence, 200),
         }
     }
 
@@ -259,12 +349,26 @@ impl AlgorithmId {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SecurityDomain {
+    Aead,
+    StreamCipher,
+    Kdf,
+    Hash,
+    Signature,
+    Kem,
+    Drbg,
+    Mac,
+    Persistence,
+}
+
 /// Complete algorithm inventory — the single source of truth for CBOM
 /// generation and downgrade-policy auditing. Must list every variant.
 pub const ALL_ALGORITHM_IDS: &[AlgorithmId] = &[
     AlgorithmId::XChaCha20Poly1305,
     AlgorithmId::XChaCha20Poly1305Native,
     AlgorithmId::ChaCha20Blake3,
+    AlgorithmId::ChaCha40,
     AlgorithmId::Argon2id,
     AlgorithmId::HkdfSha3_256,
     AlgorithmId::HkdfSha3_512,
@@ -288,8 +392,13 @@ pub const ALL_ALGORITHM_IDS: &[AlgorithmId] = &[
     AlgorithmId::Ed25519Skein512,
     AlgorithmId::NtruPrime,
     AlgorithmId::X25519,
+    AlgorithmId::MlKem768,
+    AlgorithmId::X25519NtruPrime,
+    AlgorithmId::X25519MlKem768,
+    AlgorithmId::X25519NtruPrimeMlKem768,
     AlgorithmId::Ed41417,
     AlgorithmId::Secp256k1,
+    AlgorithmId::Secp256r1,
     AlgorithmId::ChaCha20Drbg,
     AlgorithmId::Poly1305,
     AlgorithmId::SipHash,
@@ -313,7 +422,7 @@ impl std::fmt::Display for AlgorithmId {
 pub enum DowngradePolicy {
     /// Accept any algorithm in the family (no downgrade protection)
     AllowAny,
-    /// Reject algorithms weaker than the specified minimum
+    /// Reject algorithms weaker than the specified minimum within the same domain
     Minimum(AlgorithmId),
     /// Accept only the exact specified algorithm
     Exact(AlgorithmId),
@@ -324,7 +433,11 @@ impl DowngradePolicy {
     pub fn accepts(&self, alg: AlgorithmId) -> bool {
         match self {
             Self::AllowAny => true,
-            Self::Minimum(min) => alg as u16 >= *min as u16,
+            Self::Minimum(min) => {
+                let (alg_domain, alg_rank) = alg.security_rank();
+                let (min_domain, min_rank) = min.security_rank();
+                alg_domain == min_domain && alg_rank >= min_rank
+            }
             Self::Exact(required) => alg == *required,
         }
     }
@@ -367,7 +480,11 @@ mod tests {
     #[test]
     fn algorithm_id_is_hybrid() {
         assert!(AlgorithmId::Ed25519Falcon1024.is_hybrid());
+        assert!(AlgorithmId::Ed25519Falcon1024.is_pq_hybrid());
+        assert!(AlgorithmId::X25519NtruPrimeMlKem768.is_pq_hybrid());
         assert!(AlgorithmId::Ed25519Blake3.is_hybrid());
+        assert!(AlgorithmId::Ed25519Blake3.has_digest_binding());
+        assert!(!AlgorithmId::Ed25519Blake3.is_pq_hybrid());
         assert!(!AlgorithmId::Ed25519.is_hybrid());
         assert!(!AlgorithmId::XChaCha20Poly1305.is_hybrid());
     }
@@ -381,17 +498,27 @@ mod tests {
 
     #[test]
     fn downgrade_policy_minimum() {
-        // Minimum = Ed25519Falcon1024 (0x0501)
+        // Minimum = Ed25519Falcon1024: only equal or stronger PQ signature hybrids pass
         let policy = DowngradePolicy::Minimum(AlgorithmId::Ed25519Falcon1024);
         assert!(policy.accepts(AlgorithmId::Ed25519Falcon1024));
-        // Ed25519Falcon512 (0x0502) has a higher ID
-        assert!(policy.accepts(AlgorithmId::Ed25519Falcon512));
-        // Ed448Falcon1024 (0x0503) has a higher ID
         assert!(policy.accepts(AlgorithmId::Ed448Falcon1024));
-        // Ed25519Blake3 (0x0504) has a higher ID
-        assert!(policy.accepts(AlgorithmId::Ed25519Blake3));
-        // Ed25519 (0x0401) is in a different family and has a lower ID
+        assert!(!policy.accepts(AlgorithmId::Ed25519Falcon512));
+        assert!(!policy.accepts(AlgorithmId::Ed25519Blake3));
         assert!(!policy.accepts(AlgorithmId::Ed25519));
+        // Cross-domain KEM must never pass a signature policy
+        assert!(!policy.accepts(AlgorithmId::X25519NtruPrimeMlKem768));
+
+        // KEM strength ordering
+        let kem_policy = DowngradePolicy::Minimum(AlgorithmId::X25519NtruPrime);
+        assert!(kem_policy.accepts(AlgorithmId::X25519NtruPrime));
+        assert!(kem_policy.accepts(AlgorithmId::X25519NtruPrimeMlKem768));
+        assert!(!kem_policy.accepts(AlgorithmId::X25519));
+        assert!(!kem_policy.accepts(AlgorithmId::NtruPrime));
+
+        // Persistence ordering (v2 > v1 despite lower hex ID 0x0A01 < 0x0A02)
+        let blob_policy = DowngradePolicy::Minimum(AlgorithmId::SeedBlobV2);
+        assert!(blob_policy.accepts(AlgorithmId::SeedBlobV2));
+        assert!(!blob_policy.accepts(AlgorithmId::SeedBlobV1));
     }
 
     #[test]

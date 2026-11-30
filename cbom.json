@@ -47,6 +47,21 @@
       "type": "cryptographic-asset"
     },
     {
+      "bom-ref": "algorithm/0x0104",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "stream-cipher"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "custom implementation (see STABILITY.md evidence tier)",
+      "name": "ChaCha40",
+      "type": "cryptographic-asset"
+    },
+    {
       "bom-ref": "algorithm/0x0201",
       "cryptoProperties": {
         "algorithmProperties": {
@@ -410,6 +425,75 @@
       "type": "cryptographic-asset"
     },
     {
+      "bom-ref": "algorithm/0x0603",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "kem"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "externally maintained crate",
+      "name": "ML-KEM-768",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "algorithm/0x0604",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [
+            "encapsulate",
+            "decapsulate"
+          ],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "kem"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "custom composition of external primitives",
+      "name": "X25519+sntrup761",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "algorithm/0x0605",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [
+            "encapsulate",
+            "decapsulate"
+          ],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "kem"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "custom composition of external primitives",
+      "name": "X25519+ML-KEM-768",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "algorithm/0x0606",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [
+            "encapsulate",
+            "decapsulate"
+          ],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "kem"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "custom composition of external primitives",
+      "name": "X25519+sntrup761+ML-KEM-768",
+      "type": "cryptographic-asset"
+    },
+    {
       "bom-ref": "algorithm/0x0701",
       "cryptoProperties": {
         "algorithmProperties": {
@@ -437,6 +521,21 @@
       },
       "description": "custom implementation (see STABILITY.md evidence tier)",
       "name": "secp256k1",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "algorithm/0x0703",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "signature"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "externally maintained crate",
+      "name": "secp256r1 (P-256)",
       "type": "cryptographic-asset"
     },
     {
@@ -535,12 +634,12 @@
       "description": "Hybrid post-quantum cryptography SDK — see STABILITY.md for evidence tiers",
       "name": "origin-crypto-sdk",
       "type": "library",
-      "version": "0.7.3"
+      "version": "0.8.0"
     },
     "tools": [
       {
         "name": "origin-crypto-sdk cbom generator",
-        "version": "0.7.3"
+        "version": "0.8.0"
       }
     ]
   },

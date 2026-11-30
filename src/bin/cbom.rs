@@ -23,7 +23,13 @@ fn main() {
                         "primitive": id.primitive(),
                         "executionEnvironment": "software-plain-ram",
                         "implementationPlatform": "rust",
-                        "cryptoFunctions": if id.is_hybrid() { vec!["sign", "verify"] } else { Vec::<&str>::new() },
+                        "cryptoFunctions": if id.is_pq_hybrid() && id.primitive() == "kem" {
+                            vec!["encapsulate", "decapsulate"]
+                        } else if id.is_hybrid() && id.primitive() == "signature" {
+                            vec!["sign", "verify"]
+                        } else {
+                            Vec::<&str>::new()
+                        },
                     }
                 }
             })
@@ -58,13 +64,13 @@ mod tests {
     use origin_crypto_sdk::algorithm_id::AlgorithmId;
 
     /// The CBOM inventory must cover every AlgorithmId variant. Discriminant
-    /// count is fixed at 34 — if a variant is added, this test fails until
+    /// count is fixed at 40 — if a variant is added, this test fails until
     /// ALL_ALGORITHM_IDS is updated. Prevents silent inventory drift.
     #[test]
     fn inventory_complete_and_unique() {
         assert_eq!(
             ALL_ALGORITHM_IDS.len(),
-            34,
+            40,
             "variant count changed — update ALL_ALGORITHM_IDS"
         );
         let mut ids: Vec<u16> = ALL_ALGORITHM_IDS.iter().map(|i| *i as u16).collect();

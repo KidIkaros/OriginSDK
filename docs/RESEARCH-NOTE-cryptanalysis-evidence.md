@@ -103,9 +103,10 @@ result — another reason it appears here only inside hybrids, never alone.
 SPHINCS+ (now FIPS 205 / SLH-DSA) represents the conservative end of the
 signature design space: security reduces to second-preimage resistance of
 the hash function, no collision resistance needed, no lattice structure at
-all. Not currently implemented here (large signatures, slow signing), but it
-is the natural third leg if lattice confidence degrades further. Listed as
-a roadmap consideration rather than a defect.
+all. Implemented behind the optional `slh-dsa` feature (`Shake128f` for fast
+signing and `Shake128s` for compact 7,856-byte signatures, with hedged
+`OptRand` randomization) as the third mathematical family for archival/root
+proofs.
 
 ### Ed25519 / X25519 / ChaCha20-Poly1305 / SHA-2/3 / BLAKE3 / Argon2id
 The classical components are the widely-deployed, extensively-cryptanalyzed
@@ -134,3 +135,13 @@ their RFC/FIPS numbers.
 - Fouque et al. — FALCON specification v1.2 (2020)
 - Bernstein et al. — "The SPHINCS+ Signature Framework" (2019)
 - RFC 8032 — EdDSA parameterization (Ed25519/Ed448/Ed41417 lineage)
+
+## 5. December 2026 Cryptanalysis Update
+
+Cross-referencing the 2026 literature against the local corpus yields five concrete hardenings implemented across `origin-crypto-sdk` and `origin-stack`:
+
+1. **Power-of-two cyclotomic targeting & `sntrup761` vindication:** Anthropic's Nov 2026 formal-math preprint (`arXiv:2611.quantum-algorithms-module-lattices`) gives asymptotic quasi-polynomial quantum algorithms for module lattices over power-of-two cyclotomic rings `Z[x]/(x^n + 1)` (while stating concrete costs remain "galactic" on ML-KEM/ML-DSA and explicitly excluding general lattices and other rings). `sntrup761` (`Z_q[x]/(x^761 - x - 1)`) avoids power-of-two cyclotomic subfields entirely.
+2. **Code-based KEM selection (`HQC-128`, not Classic McEliece or BIKE):** `arXiv:2610.31196` and `arXiv:2610.36808` document 2024–2026 classical structural attacks on binary Goppa codes ($2^{89}$–$2^{128}$ conditional key recovery) and Germany's 2026-09-29 BSI advisory against new Classic McEliece deployments, while noting `HQC` is unaffected. Weak-key DFR (`arXiv:2204.13885`) and 2026 BGF deep-learning side-channel attacks (`10.1186/s42400-026-00653-9`) likewise rule out BIKE. Feature `hqc` adds pure-Rust `HQC-128` (`hqc-kem`) and **`Suite 0x0004` (`X25519 + sntrup761 + HQC-128`)** with three distinct mathematical foundations and optional PSK mixing.
+3. **Double-signing & QROM signature hygiene:** Bernstein (June 2026, *Exploiting ML-DSA Bugs*) demonstrates 1s laptop key recovery from small ML-DSA bugs and proves classical + PQ double-signing yields strictly fewer breakable keys than solo PQ. `arXiv:2611.33666` (Nov 2026) proves Falcon's QROM reduction while showing tight margin pressures on `Falcon-512` (so archival policies standardize on `Falcon-1024`), and `arXiv:2504.00320` (*SHIFT SNARE*) motivates keeping `falcon-rs` only inside hybrids plus hedged `OptRand` on `SLH-DSA` (`128f` and compact `128s`).
+4. **Transcript- and public-key-bound combiner (`combine_shared_secrets_v2`):** Per `arXiv:2609.21273`, standalone hybrid combiners without negotiation-transcript binding downgrade with probability 1 in minimal handshakes; `combine_shared_secrets_v2` binds `suite_id`, `output.len()`, `transcript_context`, `SHA3-256(pk_i)`, `ct_i`, and optional `psk` via `HKDF-SHA3-512`, paired with `derive_confirmation_tag`.
+5. **512-bit ratchet state (`hkdf_sha3_512`):** Mitigates TMTO state-collapse attacks on symmetric key ratchets (*Hidden Stream Ciphers and TMTO Attacks on TLS 1.3, DTLS 1.3, QUIC, and Signal*) alongside explicit output-length separation.

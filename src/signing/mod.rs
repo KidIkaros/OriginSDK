@@ -2,7 +2,7 @@
 
 //! Signing primitives — classical, post-quantum, and hybrid.
 //!
-//! Signet defaults to **hybrid** signing for new applications. A hybrid
+//! Origin Crypto SDK defaults to **hybrid** signing for new applications. A hybrid
 //! signature is unforgeable as long as **either** primitive holds; a
 //! vulnerability in one (e.g. a future quantum attack on Ed25519, or a
 //! bug in Falcon) does not break the scheme.
@@ -14,7 +14,7 @@
 //! | Recommended for new code | [`signing::hybrid::HybridSigningKeyBundle`] |
 //! | Pure Ed25519 (no PQ) | [`signing::classical::Ed25519Signer`] |
 //! | Pure Falcon-1024 (PQ only) | [`signing::postquantum::Falcon1024Signer`] |
-//! | Pure SLH-DSA (hash-based) | \[`pqc::slhdsa`\] |
+//! | Pure SLH-DSA (hash-based) | `pqc::slhdsa` (feature `slh-dsa`) |
 //! | secp256k1 Schnorr | [`ec_schnorr`] |
 //!
 //! # Submodule organization

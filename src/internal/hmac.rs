@@ -5,10 +5,14 @@
 //! HMAC(K, m) = H((K' ⊕ opad) || H((K' ⊕ ipad) || m))
 //! where K' is K padded to block size, ipad = 0x36, opad = 0x5c
 
-use super::sha3::Sha3_256;
+use super::sha3::{Sha3_256, Sha3_512};
+use super::zeroize::Zeroize;
 
 /// Block size for SHA3-256 (136 bytes)
 const BLOCK_SIZE: usize = 136;
+
+/// Block size for SHA3-512 (72 bytes, FIPS 202 r = 576 bits)
+const BLOCK_SIZE_SHA3_512: usize = 72;
 
 /// Block size for BLAKE3 (64 bytes) — per BLAKE3 spec, HMAC uses the 64-byte
 /// block size, NOT the 32-byte output size.
@@ -194,6 +198,45 @@ pub fn hmac_blake3_multi(key: &[u8], chunks: &[&[u8]]) -> [u8; 32] {
     out
 }
 
+/// Compute HMAC-SHA3-512 (RFC 2104 over FIPS 202 SHA3-512, 72-byte block size).
+///
+/// Used for 512-bit symmetric ratchet chaining states (`hkdf_sha3_512`) to
+/// maintain full 256-bit security against time-memory trade-off (TMTO) attacks.
+pub fn hmac_sha3_512(key: &[u8], data: &[u8]) -> [u8; 64] {
+    let mut key_padded = [0u8; BLOCK_SIZE_SHA3_512];
+    if key.len() > BLOCK_SIZE_SHA3_512 {
+        let mut hashed = Sha3_512::digest(key);
+        key_padded[..64].copy_from_slice(&hashed);
+        hashed.zeroize();
+    } else {
+        key_padded[..key.len()].copy_from_slice(key);
+    }
+
+    let mut inner_key = [0u8; BLOCK_SIZE_SHA3_512];
+    let mut outer_key = [0u8; BLOCK_SIZE_SHA3_512];
+    for i in 0..BLOCK_SIZE_SHA3_512 {
+        inner_key[i] = key_padded[i] ^ IPAD;
+        outer_key[i] = key_padded[i] ^ OPAD;
+    }
+
+    let mut inner_hasher = Sha3_512::new();
+    inner_hasher.update(&inner_key);
+    inner_hasher.update(data);
+    let mut inner_hash = inner_hasher.finalize();
+
+    let mut outer_hasher = Sha3_512::new();
+    outer_hasher.update(&outer_key);
+    outer_hasher.update(&inner_hash);
+    let out = outer_hasher.finalize();
+
+    key_padded.zeroize();
+    inner_key.zeroize();
+    outer_key.zeroize();
+    inner_hash.zeroize();
+
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -343,5 +386,24 @@ mod tests {
         let result1 = hmac_blake3(key, b"message1");
         let result2 = hmac_blake3(key, b"message2");
         assert_ne!(result1, result2);
+    }
+
+    // ---- HMAC-SHA3-512 ----
+
+    #[test]
+    fn test_hmac_sha3_512_basic_and_long_key() {
+        let result1 = hmac_sha3_512(b"test_key", b"test_data");
+        let result2 = hmac_sha3_512(b"test_key", b"test_data");
+        assert_eq!(result1, result2);
+        assert_ne!(result1, [0u8; 64]);
+        assert_ne!(result1, hmac_sha3_512(b"other_key", b"test_data"));
+        assert_ne!(result1, hmac_sha3_512(b"test_key", b"other_data"));
+
+        let long_key = vec![0x5Au8; 128];
+        let hashed_key = Sha3_512::digest(&long_key);
+        assert_eq!(
+            hmac_sha3_512(&long_key, b"msg"),
+            hmac_sha3_512(&hashed_key, b"msg")
+        );
     }
 }

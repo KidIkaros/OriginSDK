@@ -8,7 +8,8 @@
 //!
 //! Reference: RFC 5869
 
-use super::hmac::{hmac_blake3, hmac_sha3_256};
+use super::hmac::{hmac_blake3, hmac_sha3_256, hmac_sha3_512};
+use super::zeroize::Zeroize;
 
 /// Maximum output length for HKDF-SHA3-256 (255 * 32 = 8160 bytes)
 const MAX_OUTPUT_LEN: usize = 8160;
@@ -181,6 +182,71 @@ pub fn derive_subkeys_blake3(master_key: &[u8; 32], salt: &[u8; 32]) -> ([u8; 32
     let _ = hkdf_blake3(Some(salt), master_key, b"authentication", &mut auth_key);
 
     (enc_key, auth_key)
+}
+
+/// Output size of SHA3-512 (64 bytes)
+const HASH_LEN_SHA3_512: usize = 64;
+
+/// Maximum output length for HKDF-SHA3-512 (255 * 64 = 16320 bytes)
+const MAX_OUTPUT_LEN_SHA3_512: usize = 255 * HASH_LEN_SHA3_512;
+
+/// HKDF-SHA3-512 extract step: PRK = HMAC-SHA3-512(salt, IKM)
+pub fn hkdf_extract_sha3_512(salt: Option<&[u8]>, ikm: &[u8]) -> [u8; 64] {
+    let salt = salt.unwrap_or(&[0u8; 0]);
+    hmac_sha3_512(salt, ikm)
+}
+
+/// HKDF-SHA3-512 expand step: OKM = HKDF-Expand(PRK, info, L)
+pub fn hkdf_expand_sha3_512(
+    prk: &[u8],
+    info: &[u8],
+    output: &mut [u8],
+) -> Result<(), &'static str> {
+    if output.is_empty() {
+        return Ok(());
+    }
+
+    if output.len() > MAX_OUTPUT_LEN_SHA3_512 {
+        return Err("HKDF-SHA3-512 output length exceeds maximum (16320 bytes)");
+    }
+
+    let n = output.len().div_ceil(HASH_LEN_SHA3_512);
+    let mut t_prev = Vec::new();
+    let mut offset = 0;
+
+    for i in 1..=n {
+        let mut hmac_input = Vec::with_capacity(t_prev.len() + info.len() + 1);
+        hmac_input.extend_from_slice(&t_prev);
+        hmac_input.extend_from_slice(info);
+        hmac_input.push(i as u8);
+
+        let mut t_i = hmac_sha3_512(prk, &hmac_input);
+        hmac_input.zeroize();
+
+        let to_copy = std::cmp::min(HASH_LEN_SHA3_512, output.len() - offset);
+        output[offset..offset + to_copy].copy_from_slice(&t_i[..to_copy]);
+
+        t_prev.zeroize();
+        t_prev = t_i.to_vec();
+        t_i.zeroize();
+        offset += to_copy;
+    }
+
+    t_prev.zeroize();
+    Ok(())
+}
+
+/// Full HKDF-SHA3-512: Extract then Expand (512-bit PRK).
+pub fn hkdf_sha3_512(
+    salt: Option<&[u8]>,
+    ikm: &[u8],
+    info: &[u8],
+    output: &mut [u8],
+) -> Result<(), &'static str> {
+    let mut prk = hkdf_extract_sha3_512(salt, ikm);
+    let res = hkdf_expand_sha3_512(&prk, info, output);
+    prk.zeroize();
+    res
 }
 
 #[cfg(test)]

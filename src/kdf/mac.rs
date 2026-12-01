@@ -6,6 +6,7 @@ use crate::error::Result;
 use crate::internal::hmac::{
     hmac_blake3 as native_hmac_blake3, hmac_blake3_multi as native_hmac_blake3_multi,
     hmac_sha3_256 as native_hmac, hmac_sha3_256_multi as native_hmac_multi,
+    hmac_sha3_512 as native_hmac_sha3_512,
 };
 
 /// Compute HMAC-SHA3-256
@@ -16,6 +17,11 @@ pub fn hmac_sha3_256(key: &[u8], data: &[u8]) -> Result<[u8; 32]> {
 /// Compute HMAC-SHA3-256 with multiple data chunks
 pub fn hmac_sha3_256_multi(key: &[u8], chunks: &[&[u8]]) -> Result<[u8; 32]> {
     Ok(native_hmac_multi(key, chunks))
+}
+
+/// Compute HMAC-SHA3-512 (512-bit MAC for symmetric ratchet and high-margin authentication).
+pub fn hmac_sha3_512(key: &[u8], data: &[u8]) -> Result<[u8; 64]> {
+    Ok(native_hmac_sha3_512(key, data))
 }
 
 /// Compute HMAC-BLAKE3
@@ -197,5 +203,20 @@ mod tests {
         let a = hmac_blake3(b"key_a", b"data").unwrap();
         let b = hmac_blake3(b"key_b", b"data").unwrap();
         assert_ne!(a, b);
+    }
+
+    // ---- HMAC-SHA3-512 ----
+
+    #[test]
+    fn test_hmac_sha3_512() {
+        let key = b"test_key";
+        let data = b"test_data";
+        let result1 = hmac_sha3_512(key, data).unwrap();
+        let result2 = hmac_sha3_512(key, data).unwrap();
+        assert_eq!(result1.len(), 64);
+        assert_eq!(result1, result2);
+
+        let other = hmac_sha3_512(b"other_key", data).unwrap();
+        assert_ne!(result1, other);
     }
 }

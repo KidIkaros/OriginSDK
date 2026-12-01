@@ -2,10 +2,10 @@
 
 [package]
 name = "origin-crypto-sdk"
-version = "0.8.1"
+version = "0.9.0"
 edition = "2021"
 authors = ["Origin Contributors"]
-description = "Standalone cryptographic SDK with classical (Ed25519) and post-quantum (Falcon, SLH-DSA, ML-DSA, NTRU Prime, Curve41417) primitives. Hybrid signing by default."
+description = "Standalone cryptographic SDK with classical (Ed25519, X25519) and post-quantum (Falcon, SLH-DSA, ML-DSA, NTRU Prime, HQC-128, Curve41417) primitives and hybrid KEM/signing defaults."
 license = "Apache-2.0"
 keywords = ["cryptography", "post-quantum", "encryption", "signatures", "aead"]
 categories = ["cryptography"]
@@ -53,6 +53,7 @@ cipher = { version = "0.4", features = ["block-padding"] }
 slh-dsa = { version = "0.2.0-rc.5", optional = true }
 ml-dsa = { version = "0.1.0", optional = true }
 ml-kem = { version = "=0.3.2", optional = true, features = ["zeroize", "getrandom"] }  # pinned: FIPS 203 KEM, masked NTT (RustCrypto), validated in Signet
+hqc-kem = { version = "=0.1.0-rc.0", optional = true, default-features = false, features = ["kgen", "ecap", "dcap"] }  # pinned: FIPS 207 code-based KEM (HQC-128), non-lattice PQ diversity
 
 # Compression
 flate2 = "1.0"
@@ -101,6 +102,7 @@ pqc-simd = []    # Placeholder: SIMD acceleration for NTRU Prime
 slh-dsa = ["dep:slh-dsa"]    # FIPS 205 hash-based signatures (SPHINCS+)
 ml-dsa = ["dep:ml-dsa"]      # FIPS 204 lattice signatures (Dilithium)
 ml-kem = ["dep:ml-kem"]      # FIPS 203 lattice KEM (Kyber) — hybrid-KEM counterpart to ntru_prime
+hqc = ["dep:hqc-kem"]        # FIPS 207 code-based KEM (HQC-128) — non-lattice PQ diversity
 test-utils = []    # Deterministic seeds, keys, and proptest strategies for downstream tests
 # NTRU Prime SHAKE hashing experiments (not NIST-compatible, for benchmarking only):
 ntru-shake128 = []  # Use SHAKE128 for KEM hashing instead of SHA-2-512

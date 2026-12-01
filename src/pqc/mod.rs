@@ -38,3 +38,6 @@ pub mod mldsa;
 
 #[cfg(feature = "ml-kem")]
 pub mod ml_kem;
+
+#[cfg(feature = "hqc")]
+pub mod hqc;

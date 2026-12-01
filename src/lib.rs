@@ -15,7 +15,17 @@
 //! A standalone Rust SDK for signing, encryption, key derivation, and
 //! key encapsulation, with first-class support for both classical
 //! (Ed25519, X25519) and post-quantum (Falcon-1024, SLH-DSA, ML-DSA,
-//! NTRU Prime, Curve41417) primitives.
+//! NTRU Prime, HQC-128, Curve41417) primitives.
+//!
+//! # Which primitive should I use?
+//!
+//! | Task | Recommended primitive | Notes |
+//! |------|-----------------------|-------|
+//! | Authenticated encryption | [`chacha20_blake3::ChaCha20Blake3`] | Committing AEAD (256-bit key, 192-bit nonce) |
+//! | Hybrid key encapsulation | `X25519NtruHqcKem` (`hqc`, Suite `0x0004`) or [`kem::hybrid::X25519NtruKem`] (default, Suite `0x0001`) | Non-cyclotomic lattice + code-based diversity |
+//! | Hybrid digital signatures | [`HybridSigningKeyBundle`] | `Ed25519 + Falcon-1024` (both must verify) |
+//! | Archival / non-lattice signatures | `pqc::slhdsa` (`slh-dsa` feature) | `Shake128s` / `Shake128f` with hedged signing |
+//! | Password / key derivation | [`Argon2id`] / [`hkdf_sha3_512`] / [`hkdf_sha3_256`] | `Argon2id` for passwords; `HKDF-SHA3-512` for ratchet state |
 //!
 //! # Quick start
 //!
@@ -31,6 +41,35 @@
 //! let msg = b"sign this";
 //! let sig = bundle.sign_hybrid(msg);
 //! // sig is an Ed25519 + Falcon-1024 hybrid signature
+//! ```
+//!
+//! Committing authenticated encryption with [`chacha20_blake3::ChaCha20Blake3`]:
+//!
+//! ```rust
+//! use origin_crypto_sdk::prelude::*;
+//!
+//! let key = ChaCha20Blake3::try_generate_key().expect("OS RNG");
+//! let nonce = ChaCha20Blake3::try_generate_nonce().expect("OS RNG");
+//! let ct = ChaCha20Blake3::encrypt(&key, &nonce, b"secret payload", b"aad")
+//!     .expect("encrypt");
+//! let pt = ChaCha20Blake3::decrypt(&key, &nonce, &ct, b"aad")
+//!     .expect("decrypt");
+//! assert_eq!(pt, b"secret payload");
+//! ```
+//!
+//! Hybrid post-quantum key encapsulation with [`kem::hybrid::X25519NtruKem`] (Suite `0x0001`;
+//! enable the `hqc` feature for Suite `0x0004` via `X25519NtruHqcKem`):
+//!
+//! ```rust
+//! use origin_crypto_sdk::prelude::*;
+//!
+//! let (pk, sk) = X25519NtruKem::generate_keypair_from_seed(&[0x11u8; 32])
+//!     .expect("valid seed");
+//! let (ct, sender_secret) = X25519NtruKem::encapsulate(&pk, &mut rand::rngs::OsRng)
+//!     .expect("encapsulate");
+//! let recipient_secret = X25519NtruKem::decapsulate(&sk, &ct)
+//!     .expect("decapsulate");
+//! assert_eq!(sender_secret, recipient_secret);
 //! ```
 //!
 //! For users who only need a single primitive:
@@ -56,11 +95,12 @@
 //!   - [`signing::classical`] — Ed25519 (no PQ dependencies)
 //!   - [`signing::postquantum`] — Falcon-512/1024, SLH-DSA, ML-DSA
 //!   - [`signing::hybrid`] — Recommended default. Ed25519 + PQ combined.
+//! - [`kem`] — Hybrid KEMs (`Suites 0x0001`–`0x0004`) and transcript-bound [`combine_shared_secrets_v2`]
 //! - [`x25519`] — X25519 key agreement (RFC 7748); the counterpart to signing.
 //! - [`aead`] / [`chacha20_blake3`] — Symmetric encryption (committing & non-committing)
 //! - [`chacha40`] — Post-quantum hardened stream cipher (512-bit key, 40 rounds, dual-state)
 //! - [`chacha20`] — Standard ChaCha20 stream cipher (RFC 8439)
-//! - [`kdf`] — Key derivation (Argon2id, HKDF-SHA3-256)
+//! - [`kdf`] — Key derivation (Argon2id, HKDF-SHA3-256, HKDF-SHA3-512, HKDF-BLAKE3)
 //! - [`compressed`] — Atomic compress-then-encrypt / decrypt-then-decompress container
 //! - [`pqc`] — Raw post-quantum primitives (advanced use)
 //! - [`ec_schnorr`] — secp256k1 Schnorr signatures (arithmetic via the `k256` crate)
@@ -68,25 +108,38 @@
 //!
 //! # Security defaults
 //!
+//! - For **hybrid KEMs**: prefer `Suite 0x0004` (`X25519 + sntrup761 + HQC-128`, feature
+//!   `hqc`) with [`combine_shared_secrets_v2`] + [`derive_confirmation_tag`] to combine
+//!   non-cyclotomic lattice and code-based PQ diversity with transcript/key binding.
 //! - For **signatures**: use the hybrid (Ed25519 + PQ) — see [`signing::hybrid`].
 //!   Both must verify, so a vulnerability in one primitive does not break security.
+//!   For archival or non-lattice signing, use `pqc::slhdsa` (`Shake128s` / `Shake128f`)
+//!   with hedged signing.
 //! - For **encryption**: prefer [`chacha20_blake3`] (committing AEAD).
 //!   Avoid XChaCha20-Poly1305 unless you specifically need the smaller tag
 //!   and accept the partitioning-oracle risk.
 //! - For **PQ-hardened stream cipher**: use [`chacha40`] when 256-bit post-quantum
 //!   security against Grover's algorithm is desired. Note that ChaCha40 is a bare
 //!   stream cipher — pair with Poly1305 or BLAKE3 for authenticated encryption.
-//! - For **key derivation**: use Argon2id (memory-hard) for password-based KDF,
-//!   HKDF-SHA3-256 for HKDF-style derivation.
+//! - For **key derivation**: use [`Argon2id`] (memory-hard) for password-based KDF,
+//!   [`hkdf_sha3_512`] for 512-bit symmetric ratchet chaining state and combiners,
+//!   and [`hkdf_sha3_256`] for general subkey derivation.
 //!
 //! # Cargo features
 //!
-//! | Feature   | Enables                                | Default |
-//! |-----------|----------------------------------------|---------|
-//! | `parallel`  | Rayon-based parallel processing      | **yes** |
-//! | `slh-dsa`   | SLH-DSA / SPHINCS+ signatures (FIPS 205) | no  |
-//! | `ml-dsa`    | ML-DSA / Dilithium signatures (FIPS 204)  | no  |
-//! | `pqc-simd`  | SIMD acceleration for NTRU Prime    | no      |
+//! | Feature      | Enables                                                          | Default |
+//! |--------------|------------------------------------------------------------------|---------|
+//! | `parallel`   | Rayon-based parallel processing                                  | **yes** |
+//! | `hqc`        | `HQC-128` code-based KEM (FIPS 207) and Suite `0x0004` hybrid    | no      |
+//! | `ml-kem`     | `ML-KEM-768` lattice KEM (FIPS 203) and Suites `0x0002`/`0x0003` | no      |
+//! | `slh-dsa`    | `SLH-DSA` / SPHINCS+ hash-based signatures (FIPS 205)            | no      |
+//! | `ml-dsa`     | `ML-DSA` lattice signatures (FIPS 204)                           | no      |
+//! | `wasm`       | Browser `crypto.getRandomValues` entropy (`wasm32-unknown-unknown`) | no   |
+//! | `pqc-simd`   | SIMD acceleration placeholder for NTRU Prime                     | no      |
+//! | `test-utils` | Deterministic seeds, keys, and `proptest` strategies             | no      |
+//!
+//! Benchmark-only non-NIST NTRU Prime hash overrides are also available:
+//! `ntru-shake128`, `ntru-shake256`, and `ntru-blake3`.
 //!
 //! Low-level PQC primitives are always available through their modules
 //! (`pqc::falcon1024`, `pqc::ed448`, etc.) — the features only gate the
@@ -105,7 +158,7 @@
 //!
 //! See also `SECURITY.md` for the implementation source table.
 
-#![doc(html_root_url = "https://docs.rs/origin-crypto-sdk/0.7.2")]
+#![doc(html_root_url = "https://docs.rs/origin-crypto-sdk/0.9.0")]
 #![allow(clippy::result_large_err)]
 
 // ──────────────────────────────────────────────────────────────────────
@@ -287,14 +340,23 @@ pub use error::{CryptoError as Error, Result as StdResult};
 pub use aead::{try_generate_key, try_generate_nonce, XChaCha20Poly1305};
 
 // KDF
-pub use kdf::hkdf::{derive_subkeys, derive_subkeys_blake3, hkdf_blake3, hkdf_sha3_256};
+pub use kdf::hkdf::{
+    derive_subkeys, derive_subkeys_blake3, hkdf_blake3, hkdf_sha3_256, hkdf_sha3_512,
+};
 pub use kdf::Argon2id;
 
 // Key agreement
 pub use x25519::{X25519KeyPair, X25519PublicKey, X25519SharedSecret};
 
+// Hybrid KEM combiners & Suite 0x0004 (hqc)
+pub use kem::hybrid::{combine_shared_secrets_v2, derive_confirmation_tag};
+#[cfg(feature = "hqc")]
+pub use kem::hybrid::{
+    X25519NtruHqcCiphertext, X25519NtruHqcKem, X25519NtruHqcPublicKey, X25519NtruHqcSecretKey,
+};
+
 // MAC
-pub use kdf::mac::{hmac_blake3, hmac_sha3_256};
+pub use kdf::mac::{hmac_blake3, hmac_sha3_256, hmac_sha3_512};
 
 // DRBG
 pub use drbg::ChaCha20Drbg;
@@ -336,7 +398,9 @@ pub use signing::hybrid::{Ed25519Signature, Ed25519SigningKey, Ed25519VerifyingK
 // SLH-DSA direct access (feature-gated)
 #[cfg(feature = "slh-dsa")]
 pub use pqc::slhdsa::{
-    sign as slhdsa_sign, verify as slhdsa_verify, SlhDsaPrivateKey, SlhDsaPublicKey,
+    sign as slhdsa_sign, sign_128s as slhdsa_128s_sign, sign_128s_hedged as slhdsa_128s_sign_hedged,
+    sign_hedged as slhdsa_sign_hedged, verify as slhdsa_verify, verify_128s as slhdsa_128s_verify,
+    SlhDsa128sPrivateKey, SlhDsa128sPublicKey, SlhDsaPrivateKey, SlhDsaPublicKey,
 };
 
 // ML-DSA direct access (feature-gated)

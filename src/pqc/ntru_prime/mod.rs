@@ -111,6 +111,13 @@ const SK_CACHE_OFFSET: usize = 2 * SMALL_BYTES + RQ_BYTES + INPUTS_BYTES;
 const CT_CONFIRM_OFFSET: usize = ROUNDED_BYTES;
 
 impl NtruPrime {
+    /// Extract the embedded `1,158`-byte public key from an NTRU Prime private key.
+    pub fn public_key(sk: &PrivateKey) -> PublicKey {
+        let mut pk = [0u8; PK_SIZE];
+        pk.copy_from_slice(&sk[SK_H_OFFSET..SK_H_OFFSET + RQ_BYTES]);
+        pk
+    }
+
     /// Generate an NTRU Prime key pair deterministically from a 32-byte seed.
     ///
     /// Uses ChaCha20 as a CSPRNG seeded with `seed`, producing the same

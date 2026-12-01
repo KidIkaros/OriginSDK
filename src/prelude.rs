@@ -23,6 +23,10 @@
 //!
 //! For SLH-DSA and ML-DSA (feature-gated):
 //!
+//! When the `hqc` and `slh-dsa` Cargo features are enabled, this prelude also
+//! re-exports the Suite `0x0004` (`X25519 + sntrup761 + HQC-128`) KEM types
+//! and hedged `SLH-DSA` (`Shake128f` / `Shake128s`) archival signing helpers.
+//!
 //! ```rust,ignore
 //! use origin_crypto_sdk::pqc::slhdsa;
 //! use origin_crypto_sdk::pqc::mldsa;
@@ -40,22 +44,28 @@ pub use crate::x25519::{X25519KeyPair, X25519PublicKey, X25519SharedSecret};
 
 // ── Key encapsulation (hybrid) ──
 pub use crate::kem::hybrid::{
-    combine_shared_secrets, X25519NtruCiphertext, X25519NtruKem, X25519NtruPublicKey,
-    X25519NtruSecretKey,
+    combine_shared_secrets, combine_shared_secrets_v2, derive_confirmation_tag,
+    X25519NtruCiphertext, X25519NtruKem, X25519NtruPublicKey, X25519NtruSecretKey,
+    SUITE_X25519_SNTRUP761,
 };
 #[cfg(feature = "ml-kem")]
 pub use crate::kem::hybrid::{
     X25519NtruMlKemCiphertext, X25519NtruMlKemKem, X25519NtruMlKemPublicKey,
-    X25519NtruMlKemSecretKey,
+    X25519NtruMlKemSecretKey, SUITE_X25519_MLKEM768, SUITE_X25519_SNTRUP761_MLKEM768,
+};
+#[cfg(feature = "hqc")]
+pub use crate::kem::hybrid::{
+    X25519NtruHqcCiphertext, X25519NtruHqcKem, X25519NtruHqcPublicKey, X25519NtruHqcSecretKey,
+    SUITE_X25519_SNTRUP761_HQC128,
 };
 
 // ── KDF ──
-pub use crate::kdf::hkdf::{derive_subkeys, hkdf_sha3_256};
+pub use crate::kdf::hkdf::{derive_subkeys, hkdf_sha3_256, hkdf_sha3_512};
 pub use crate::kdf::Argon2id;
 pub use crate::kdf::Argon2idBuilder;
 
 // ── MAC ──
-pub use crate::kdf::mac::hmac_sha3_256;
+pub use crate::kdf::mac::{hmac_sha3_256, hmac_sha3_512};
 
 // ── Hashes ──
 pub use crate::primitives::blake3;
@@ -75,6 +85,16 @@ pub use crate::compression::{compress, decompress};
 pub use crate::signing::hybrid::{falcon1024_keygen, HybridSigningKeyBundle};
 pub use crate::signing::hybrid::{skein1024, skein512};
 pub use crate::signing::wire::HybridSig;
+
+// ── Archival hash-based signing (feature-gated) ──
+#[cfg(feature = "slh-dsa")]
+pub use crate::pqc::slhdsa::{
+    generate_keypair_128s_from_seed as slhdsa_128s_keygen,
+    generate_keypair_from_seed as slhdsa_128f_keygen, sign_128s_hedged as slhdsa_128s_sign_hedged,
+    sign_hedged as slhdsa_128f_sign_hedged, verify as slhdsa_128f_verify,
+    verify_128s as slhdsa_128s_verify, SlhDsa128sPrivateKey, SlhDsa128sPublicKey, SlhDsaPrivateKey,
+    SlhDsaPublicKey,
+};
 
 // ── OCRA (RFC 6287) ──
 pub use crate::ocra::{ocra, OcraRequest, OcraResponse};

@@ -55,12 +55,14 @@ impl Ed25519Signer {
     }
 
     /// Verify a 64-byte Ed25519 signature against this signer's public key.
+    #[must_use = "signature verification result must be checked"]
     pub fn verify(&self, message: &[u8], signature: &[u8; 64]) -> bool {
         let sig = Signature::from_bytes(signature);
         self.key.verify(message, &sig).is_ok()
     }
 
     /// Verify a signature against an arbitrary public key.
+    #[must_use = "signature verification result must be checked"]
     pub fn verify_with_pubkey(pubkey: &[u8; 32], message: &[u8], signature: &[u8; 64]) -> bool {
         let Ok(vk) = VerifyingKey::from_bytes(pubkey) else {
             return false;

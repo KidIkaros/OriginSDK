@@ -287,6 +287,21 @@
       "type": "cryptographic-asset"
     },
     {
+      "bom-ref": "algorithm/0x0407",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "signature"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "externally maintained crate",
+      "name": "SLH-DSA-SHAKE-128s",
+      "type": "cryptographic-asset"
+    },
+    {
       "bom-ref": "algorithm/0x0501",
       "cryptoProperties": {
         "algorithmProperties": {
@@ -494,6 +509,39 @@
       "type": "cryptographic-asset"
     },
     {
+      "bom-ref": "algorithm/0x0607",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "kem"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "externally maintained crate",
+      "name": "HQC-128",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "algorithm/0x0608",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [
+            "encapsulate",
+            "decapsulate"
+          ],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "kem"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "custom composition of external primitives",
+      "name": "X25519+sntrup761+HQC-128",
+      "type": "cryptographic-asset"
+    },
+    {
       "bom-ref": "algorithm/0x0701",
       "cryptoProperties": {
         "algorithmProperties": {
@@ -634,12 +682,12 @@
       "description": "Hybrid post-quantum cryptography SDK — see STABILITY.md for evidence tiers",
       "name": "origin-crypto-sdk",
       "type": "library",
-      "version": "0.8.1"
+      "version": "0.9.0"
     },
     "tools": [
       {
         "name": "origin-crypto-sdk cbom generator",
-        "version": "0.8.1"
+        "version": "0.9.0"
       }
     ]
   },

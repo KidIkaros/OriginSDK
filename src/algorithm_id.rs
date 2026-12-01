@@ -73,10 +73,12 @@ pub enum AlgorithmId {
     Falcon512 = 0x0403,
     /// Falcon-1024 (via falcon-rs (FIPS 206))
     Falcon1024 = 0x0404,
-    /// SLH-DSA (SPHINCS+, FIPS 205)
+    /// SLH-DSA (SPHINCS+, FIPS 205 `Shake128f`)
     SlhDsa = 0x0405,
     /// ML-DSA (Dilithium, FIPS 204)
     MlDsa = 0x0406,
+    /// SLH-DSA-SHAKE-128s (SPHINCS+, FIPS 205 compact 7,856-byte signatures)
+    SlhDsa128s = 0x0407,
 
     // ── Hybrid signatures (0x05xx) ────────────────────────────────────
     /// Ed25519 + Falcon-1024
@@ -105,6 +107,10 @@ pub enum AlgorithmId {
     X25519MlKem768 = 0x0605,
     /// Tri-hybrid KEM: X25519 + sntrup761 + ML-KEM-768
     X25519NtruPrimeMlKem768 = 0x0606,
+    /// HQC-128 (FIPS 207 code-based KEM, via `hqc-kem`)
+    Hqc128 = 0x0607,
+    /// Tri-hybrid post-lattice KEM: X25519 + sntrup761 + HQC-128 (Suite 0x0004)
+    X25519NtruPrimeHqc128 = 0x0608,
 
     // ── Custom & interop curves (0x07xx) ───────────────────────────────
     /// Curve41417 (Ed41417)
@@ -179,6 +185,7 @@ impl AlgorithmId {
             Self::Falcon1024 => "Falcon-1024",
             Self::SlhDsa => "SLH-DSA (SPHINCS+)",
             Self::MlDsa => "ML-DSA (Dilithium)",
+            Self::SlhDsa128s => "SLH-DSA-SHAKE-128s",
             Self::Ed25519Falcon1024 => "Ed25519+Falcon-1024",
             Self::Ed25519Falcon512 => "Ed25519+Falcon-512",
             Self::Ed448Falcon1024 => "Ed448+Falcon-1024",
@@ -191,6 +198,8 @@ impl AlgorithmId {
             Self::X25519NtruPrime => "X25519+sntrup761",
             Self::X25519MlKem768 => "X25519+ML-KEM-768",
             Self::X25519NtruPrimeMlKem768 => "X25519+sntrup761+ML-KEM-768",
+            Self::Hqc128 => "HQC-128",
+            Self::X25519NtruPrimeHqc128 => "X25519+sntrup761+HQC-128",
             Self::Ed41417 => "Ed41417 (Curve41417)",
             Self::Secp256k1 => "secp256k1",
             Self::Secp256r1 => "secp256r1 (P-256)",
@@ -231,6 +240,7 @@ impl AlgorithmId {
                 | Self::X25519NtruPrime
                 | Self::X25519MlKem768
                 | Self::X25519NtruPrimeMlKem768
+                | Self::X25519NtruPrimeHqc128
         )
     }
 
@@ -269,6 +279,7 @@ impl AlgorithmId {
             | Self::Falcon512
             | Self::Falcon1024
             | Self::SlhDsa
+            | Self::SlhDsa128s
             | Self::MlDsa
             | Self::Ed41417
             | Self::Secp256r1
@@ -280,9 +291,11 @@ impl AlgorithmId {
             | Self::Ed25519Skein512 => "signature",
             Self::NtruPrime
             | Self::MlKem768
+            | Self::Hqc128
             | Self::X25519NtruPrime
             | Self::X25519MlKem768
-            | Self::X25519NtruPrimeMlKem768 => "kem",
+            | Self::X25519NtruPrimeMlKem768
+            | Self::X25519NtruPrimeHqc128 => "kem",
             Self::X25519 => "key-agreement",
             Self::Secp256k1 => "signature",
             Self::ChaCha20Drbg => "drbg",
@@ -315,16 +328,18 @@ impl AlgorithmId {
             | Self::Ed25519Shake256
             | Self::Ed25519Skein512 => (SecurityDomain::Signature, 100),
             Self::Ed448 | Self::Ed41417 => (SecurityDomain::Signature, 150),
-            Self::Falcon512 | Self::SlhDsa => (SecurityDomain::Signature, 200),
+            Self::Falcon512 | Self::SlhDsa | Self::SlhDsa128s => (SecurityDomain::Signature, 200),
             Self::MlDsa | Self::Falcon1024 => (SecurityDomain::Signature, 250),
             Self::Ed25519Falcon512 => (SecurityDomain::Signature, 300),
             Self::Ed25519Falcon1024 => (SecurityDomain::Signature, 400),
             Self::Ed448Falcon1024 => (SecurityDomain::Signature, 450),
             // KEM / Key agreement
             Self::X25519 => (SecurityDomain::Kem, 100),
-            Self::NtruPrime | Self::MlKem768 => (SecurityDomain::Kem, 200),
+            Self::NtruPrime | Self::MlKem768 | Self::Hqc128 => (SecurityDomain::Kem, 200),
             Self::X25519NtruPrime | Self::X25519MlKem768 => (SecurityDomain::Kem, 300),
             Self::X25519NtruPrimeMlKem768 => (SecurityDomain::Kem, 400),
+            // Three distinct mathematical foundations (ECC + non-cyclotomic lattice + code-based)
+            Self::X25519NtruPrimeHqc128 => (SecurityDomain::Kem, 450),
             // DRBG
             Self::ChaCha20Drbg => (SecurityDomain::Drbg, 100),
             // MAC
@@ -384,6 +399,7 @@ pub const ALL_ALGORITHM_IDS: &[AlgorithmId] = &[
     AlgorithmId::Falcon1024,
     AlgorithmId::SlhDsa,
     AlgorithmId::MlDsa,
+    AlgorithmId::SlhDsa128s,
     AlgorithmId::Ed25519Falcon1024,
     AlgorithmId::Ed25519Falcon512,
     AlgorithmId::Ed448Falcon1024,
@@ -396,6 +412,8 @@ pub const ALL_ALGORITHM_IDS: &[AlgorithmId] = &[
     AlgorithmId::X25519NtruPrime,
     AlgorithmId::X25519MlKem768,
     AlgorithmId::X25519NtruPrimeMlKem768,
+    AlgorithmId::Hqc128,
+    AlgorithmId::X25519NtruPrimeHqc128,
     AlgorithmId::Ed41417,
     AlgorithmId::Secp256k1,
     AlgorithmId::Secp256r1,

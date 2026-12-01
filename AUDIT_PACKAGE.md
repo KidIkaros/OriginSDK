@@ -6,26 +6,34 @@
 
 ## 1. Audit Scope
 
+### 1.0 Phased Review Split (Recommended Engagement Order)
+
+To make independent review immediately fundable and unblock production claims across the entire Origin stack (`origin-notary`, `origin-web`, `origin-cbom` signed reports, `origin-seal`, `Arca`), the scope below is split into two phases:
+
+- **Phase 1 — Narrow Commercial Core:** `signing::hybrid`, `kem::hybrid` combiners (`combine_shared_secrets`, `combine_shared_secrets_v2`, `derive_confirmation_tag`, `Suite 0x0004` over `X25519 + HQC-128` + `sntrup761`), and downstream Layer 1 kernel crates (`origin-policy`, `origin-envelope` `OENV` v1, `origin-identity` core) running over externally maintained Tier-A crates (`ed25519-dalek`, `x25519-dalek`, `falcon-rs`, `slh-dsa`, `ml-kem`, `hqc-kem`, `chacha20-blake3`, `argon2`, `sha3`, `blake3`).
+- **Phase 2 — Custom Primitives & Sovereignty Extensions:** `sntrup761` (+ AVX2), `Ed41417`, native ChaCha20/Poly1305, `ChaCha20-DRBG`, `ORGB` v2 persistence details, Reed-Solomon sharding, and `compressed`.
+
 ### 1.1 Custom cryptographic implementations (highest priority)
 
 | Component | Source | Files | Risk |
 |-----------|--------|-------|------|
-| NTRU Prime (sntrup761) | Custom, NIST wire format + KEM hashing | `src/pqc/ntru_prime/` | Medium — 100/100 official KAT vectors byte-exact (pk/sk/ct/ss); needs expert review |
-| NTRU Prime migration codec | Custom, ported 0.6.x Rq decoder | `src/pqc/ntru_prime/migrate.rs` | Low — decode/re-encode only, test-verified |
-| Ed41417 (Curve41417) | Custom, based on Bernstein et al. CHES 2014 | `src/pqc/curve41417/` | High — custom ECC |
-| EC-Schnorr composition | Custom Fiat-Shamir over `k256` arithmetic | `src/ec_schnorr.rs` | Medium — arithmetic delegated to audited `k256` (fiat-crypto, CT by construction); composition itself needs review |
-| Native ChaCha20-Poly1305 | Custom, RFC 8439 reference | `src/primitives/chacha20.rs`, `src/primitives/chacha20poly1305.rs` | Medium — standard algorithm, custom impl |
-| Native Poly1305 | Custom, RFC 8439 §2.5 | `src/primitives/poly1305.rs` | Medium — standard algorithm, custom impl |
-| ChaCha20-DRBG | Custom | `src/drbg/` | Medium — custom DRBG |
-| Reed-Solomon (GF(2⁸)) | Custom | `src/error_correction.rs` | Medium — custom impl, branchless GF mul |
-| SipHash-c-d | Custom | `src/siphash.rs` | Low — compute hardener, not security boundary |
-| Hybrid signing | Custom composition | `src/signing/hybrid/` | High — novel composition (binding, domain separation) |
-| Hybrid KEM (X25519 + sntrup761) | Custom composition | `src/kem/hybrid.rs` (`X25519NtruKem`) | High — combines external X25519 with custom sntrup761 via `combine_shared_secrets` (HKDF of both shared secrets) |
-| Tri-hybrid KEM (X25519 + sntrup761 + ML-KEM-768) | Custom composition | `src/kem/hybrid.rs` (`X25519NtruMlKemKem`, Suite 0x0003) | High — three-way shared-secret combination; deployed in `vallum` |
-| Seed blob format | Custom | `src/blob.rs` | Medium — persistence format (v2 `ORGB`) |
-| Compressed container | Custom | `src/compressed.rs` | Medium — chunked AEAD container |
-| Memory handling | Custom (mlock, zeroize) | `src/internal/mlock.rs`, `src/internal/zeroize.rs`, `src/seed/` | Medium — unsafe code |
-| Galois-field helpers | Custom | `src/error_correction.rs` | Low — branchless since Phase 12.1 |
+| NTRU Prime (sntrup761) | Custom, NIST wire format + KEM hashing | `src/pqc/ntru_prime/` | Medium (Phase 2) — 100/100 official KAT vectors byte-exact (pk/sk/ct/ss); needs expert review |
+| NTRU Prime migration codec | Custom, ported 0.6.x Rq decoder | `src/pqc/ntru_prime/migrate.rs` | Low (Phase 2) — decode/re-encode only, test-verified |
+| Ed41417 (Curve41417) | Custom, based on Bernstein et al. CHES 2014 | `src/pqc/curve41417/` | High (Phase 2) — custom ECC |
+| EC-Schnorr composition | Custom Fiat-Shamir over `k256` arithmetic | `src/ec_schnorr.rs` | Medium (Phase 2) — arithmetic delegated to audited `k256` (fiat-crypto, CT by construction); composition itself needs review |
+| Native ChaCha20-Poly1305 | Custom, RFC 8439 reference | `src/primitives/chacha20.rs`, `src/primitives/chacha20poly1305.rs` | Medium (Phase 2) — standard algorithm, custom impl |
+| Native Poly1305 | Custom, RFC 8439 §2.5 | `src/primitives/poly1305.rs` | Medium (Phase 2) — standard algorithm, custom impl |
+| ChaCha20-DRBG | Custom | `src/drbg/` | Medium (Phase 2) — custom DRBG |
+| Reed-Solomon (GF(2⁸)) | Custom | `src/error_correction.rs` | Medium (Phase 2) — custom impl, branchless GF mul |
+| SipHash-c-d | Custom | `src/siphash.rs` | Low (Phase 2) — compute hardener, not security boundary |
+| Hybrid signing | Custom composition | `src/signing/hybrid/` | High (**Phase 1**) — novel composition (binding, domain separation) |
+| Hybrid KEM (X25519 + sntrup761) | Custom composition | `src/kem/hybrid.rs` (`X25519NtruKem`) | High (**Phase 1/2**) — combines external X25519 with custom sntrup761 via `combine_shared_secrets` |
+| Tri-hybrid KEM (X25519 + sntrup761 + ML-KEM-768) | Custom composition | `src/kem/hybrid.rs` (`X25519NtruMlKemKem`, Suite 0x0003) | High (**Phase 1/2**) — three-way shared-secret combination; deployed in `vallum` |
+| Tri-hybrid post-lattice KEM (X25519 + sntrup761 + HQC-128) | Custom composition | `src/kem/hybrid.rs` (`X25519NtruHqcKem`, Suite 0x0004, `combine_shared_secrets_v2`) | High (**Phase 1**) — transcript- & PK-bound combiner v2 + optional PSK mixing across ECC, non-cyclotomic lattice, and code-based KEMs |
+| Seed blob format | Custom | `src/blob.rs` | Medium (Phase 2) — persistence format (v2 `ORGB`) |
+| Compressed container | Custom | `src/compressed.rs` | Medium (Phase 2) — chunked AEAD container |
+| Memory handling | Custom (mlock, zeroize) | `src/internal/mlock.rs`, `src/internal/zeroize.rs`, `src/seed/` | Medium (Phase 2) — unsafe code |
+| Galois-field helpers | Custom | `src/error_correction.rs` | Low (Phase 2) — branchless since Phase 12.1 |
 
 > Earlier revisions of this document stated "there is no hybrid KEM construction
 > in this crate" — that was an error, corrected 2026-11-30: `src/kem/hybrid.rs`
@@ -53,8 +61,9 @@
 | X25519 | `x25519-dalek` | `=2.0.1` | Battle-tested |
 | Ed448 | `ed448-goldilocks`, `ed448` | `=0.14.0-pre.15`, `0.5` | Pre-release |
 | ML-KEM-768 | `ml-kem` | `=0.3.2` | FIPS 203, RustCrypto, optional |
+| HQC-128 | `hqc-kem` | `=0.1.0-rc.0` | FIPS 207 code-based KEM, pure Rust `no_std`, RustCrypto, optional (`hqc` feature) |
 | ML-DSA | `ml-dsa` | `0.1.0` | FIPS 204, optional |
-| SLH-DSA | `slh-dsa` | `0.2.0-rc.5` | FIPS 205, optional, rc |
+| SLH-DSA | `slh-dsa` | `0.2.0-rc.5` | FIPS 205 (`Shake128f` & `Shake128s`), optional, rc |
 | BLAKE3 | `blake3` | `1.8` | Battle-tested |
 | Skein | `skein` | `0.2` | |
 | Serpent | `serpent` | `0.5` | |

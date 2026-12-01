@@ -18,7 +18,10 @@
 //! K            ← Combine(context, (ct_1 … ct_n), (ss_1 … ss_n))
 //! ```
 //!
-//! [`combine_shared_secrets`] is the combiner: HKDF-SHA3-256 with
+//! [`combine_shared_secrets`] is the v1 combiner (`HKDF-SHA3-256`), and
+//! [`combine_shared_secrets_v2`] + [`derive_confirmation_tag`] are the
+//! hardened v2 combiner (`HKDF-SHA3-512` binding `suite_id`, `output.len()`,
+//! `transcript_context`, `SHA3-256(pk_i)`, `ct_i`, and optional `psk`):
 //!
 //! - **IKM**  = `ss_1 ‖ ss_2 ‖ … ‖ ss_n`
 //! - **salt** = `len(context) ‖ context ‖ len(ct_1) ‖ ct_1 ‖ …` — binds the
@@ -43,6 +46,7 @@
 //! | `0x0001` | X25519 + sntrup761 | always |
 //! | `0x0002` | X25519 + ML-KEM-768 | `ml-kem` |
 //! | `0x0003` | X25519 + sntrup761 + ML-KEM-768 | `ml-kem` |
+//! | `0x0004` | X25519 + sntrup761 + HQC-128 | `hqc` |
 //!
 //! The suite id is a *label*; it is fed into the combiner's `context` so two
 //! suites can never derive the same key from the same secrets.
@@ -71,14 +75,23 @@ pub const SUITE_X25519_MLKEM768: u16 = 0x0002;
 /// Suite id: `X25519 + sntrup761 + ML-KEM-768`.
 #[cfg(feature = "ml-kem")]
 pub const SUITE_X25519_SNTRUP761_MLKEM768: u16 = 0x0003;
+/// Suite id: `X25519 + sntrup761 + HQC-128` (non-cyclotomic, non-lattice PQ diversity).
+#[cfg(feature = "hqc")]
+pub const SUITE_X25519_SNTRUP761_HQC128: u16 = 0x0004;
 
-/// Fixed domain label for the combiner HKDF `info`.
+/// Fixed domain label for the combiner HKDF `info` (v1).
 const COMBINER_INFO: &[u8] = b"origin-crypto-sdk:kem:hybrid:v1";
+/// Fixed domain label for the transcript- and public-key-bound combiner (v2).
+const COMBINER_V2_INFO: &[u8] = b"origin-crypto-sdk:kem:hybrid:v2";
+/// Fixed domain label for explicit key-confirmation MAC tags.
+const CONFIRM_V2_INFO: &[u8] = b"origin-crypto-sdk:kem:confirm:v2";
 /// Domain label for seed-derived sub-key material.
 const DERIVE_INFO: &[u8] = b"origin-crypto-sdk:kem:hybrid:derive:v1";
 
 /// Maximum HKDF-SHA3-256 output (255 × 32 bytes).
 const MAX_OUTPUT: usize = 255 * 32;
+/// Maximum HKDF-SHA3-512 output (255 × 64 bytes).
+const MAX_OUTPUT_V2: usize = 255 * 64;
 
 // ──────────────────────────────────────────────────────────────────────
 // The combiner
@@ -150,6 +163,95 @@ pub fn combine_shared_secrets(
     salt.zeroize();
 
     result
+}
+
+/// Transcript- and public-key-bound hybrid KEM combiner (v2).
+///
+/// Hardens [`combine_shared_secrets`] per `arXiv:2609.21273` and `arXiv:2605`
+/// guidance:
+/// - Binds `suite_id` and `output.len()` (output-length domain separation).
+/// - Binds full `transcript_context` (e.g., advertised/selected suite negotiation).
+/// - Binds `SHA3-256(pk_i)` for every recipient public key (key-substitution protection)
+///   alongside every ciphertext `ct_i`.
+/// - Optionally mixes a symmetric pre-shared key `psk` in the IKM.
+/// - Derives via `HKDF-SHA3-512` (512-bit PRK security margin).
+pub fn combine_shared_secrets_v2(
+    suite_id: u16,
+    transcript_context: &[u8],
+    public_keys: &[&[u8]],
+    ciphertexts: &[&[u8]],
+    shared_secrets: &[&[u8]],
+    psk: Option<&[u8]>,
+    output: &mut [u8],
+) -> Result<()> {
+    if shared_secrets.is_empty() {
+        return Err(CryptoError::InvalidParameter(
+            "hybrid KEM combiner v2: no component shared secrets".to_string(),
+        ));
+    }
+    if output.is_empty() || output.len() > MAX_OUTPUT_V2 {
+        return Err(CryptoError::InvalidParameter(format!(
+            "hybrid KEM combiner v2: invalid output length {} (must be 1..={MAX_OUTPUT_V2})",
+            output.len()
+        )));
+    }
+
+    let push_len = |buf: &mut Vec<u8>, len: usize| -> Result<()> {
+        let len_u32 = u32::try_from(len)
+            .map_err(|_| CryptoError::InvalidParameter("combiner input exceeds u32".to_string()))?;
+        buf.extend_from_slice(&len_u32.to_be_bytes());
+        Ok(())
+    };
+
+    let mut salt = Vec::with_capacity(
+        16 + transcript_context.len() + 32 * public_keys.len() + 64 * ciphertexts.len(),
+    );
+    salt.extend_from_slice(&suite_id.to_be_bytes());
+    push_len(&mut salt, output.len())?;
+    push_len(&mut salt, transcript_context.len())?;
+    salt.extend_from_slice(transcript_context);
+
+    push_len(&mut salt, public_keys.len())?;
+    for pk in public_keys {
+        let pk_hash = crate::internal::sha3::Sha3_256::digest(pk);
+        salt.extend_from_slice(&pk_hash);
+    }
+
+    push_len(&mut salt, ciphertexts.len())?;
+    for ct in ciphertexts {
+        push_len(&mut salt, ct.len())?;
+        salt.extend_from_slice(ct);
+    }
+
+    let mut ikm = Vec::with_capacity(64 * shared_secrets.len() + psk.map_or(1, |p| 5 + p.len()));
+    push_len(&mut ikm, shared_secrets.len())?;
+    for ss in shared_secrets {
+        push_len(&mut ikm, ss.len())?;
+        ikm.extend_from_slice(ss);
+    }
+    match psk {
+        Some(p) => {
+            ikm.push(0x01);
+            push_len(&mut ikm, p.len())?;
+            ikm.extend_from_slice(p);
+        }
+        None => ikm.push(0x00),
+    }
+
+    let result = crate::kdf::hkdf::hkdf_sha3_512(&ikm, Some(&salt), COMBINER_V2_INFO, output);
+    ikm.zeroize();
+    salt.zeroize();
+    result
+}
+
+/// Derive a 32-byte key-confirmation MAC tag binding `session_key` and
+/// `transcript_context` via `HMAC-SHA3-256`.
+pub fn derive_confirmation_tag(session_key: &[u8], transcript_context: &[u8]) -> [u8; 32] {
+    let ctx_len = u32::try_from(transcript_context.len()).unwrap_or(u32::MAX);
+    crate::internal::hmac::hmac_sha3_256_multi(
+        session_key,
+        &[CONFIRM_V2_INFO, &ctx_len.to_be_bytes(), transcript_context],
+    )
 }
 
 // ──────────────────────────────────────────────────────────────────────
@@ -549,6 +651,240 @@ impl X25519NtruMlKemKem {
 }
 
 // ──────────────────────────────────────────────────────────────────────
+// Suite 0x0004 — X25519 + sntrup761 + HQC-128 (post-lattice PQ diversity)
+// ──────────────────────────────────────────────────────────────────────
+
+#[cfg(feature = "hqc")]
+mod hqc {
+    pub use crate::pqc::hqc::{
+        CiphertextBytes, EncapsulationKeyBytes, Hqc128Ciphertext, Hqc128DecapsulationKey,
+        Hqc128EncapsulationKey, Hqc128Kem, Seed, SEED_SIZE,
+    };
+}
+
+/// Public key for the `X25519 + sntrup761 + HQC-128` suite (`0x0004`).
+///
+/// Wire form: `x25519 (32 B) ‖ ntru (1158 B) ‖ hqc128 (2241 B)` = **3431 bytes**.
+#[cfg(feature = "hqc")]
+#[derive(Clone, PartialEq, Eq)]
+pub struct X25519NtruHqcPublicKey {
+    /// X25519 public key (32 bytes).
+    pub x25519: [u8; 32],
+    /// sntrup761 public key (1158 bytes, NIST wire format).
+    pub ntru: ntru::PublicKey,
+    /// HQC-128 encapsulation key (2241 bytes).
+    pub hqc: hqc::EncapsulationKeyBytes,
+}
+
+#[cfg(feature = "hqc")]
+impl std::fmt::Debug for X25519NtruHqcPublicKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("X25519NtruHqcPublicKey")
+            .field("x25519", &"32-byte key")
+            .field("ntru", &"1158-byte key")
+            .field("hqc", &"2241-byte key")
+            .finish()
+    }
+}
+
+/// Secret key for the `X25519 + sntrup761 + HQC-128` suite (`0x0004`). Zeroizes on drop.
+#[cfg(feature = "hqc")]
+#[derive(Clone)]
+pub struct X25519NtruHqcSecretKey {
+    x25519: [u8; 32],
+    ntru: ntru::PrivateKey,
+    hqc: hqc::Seed,
+}
+
+#[cfg(feature = "hqc")]
+impl Drop for X25519NtruHqcSecretKey {
+    fn drop(&mut self) {
+        self.x25519.zeroize();
+        self.ntru.as_mut_slice().zeroize();
+        self.hqc.zeroize();
+    }
+}
+
+#[cfg(feature = "hqc")]
+impl std::fmt::Debug for X25519NtruHqcSecretKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("X25519NtruHqcSecretKey")
+            .finish_non_exhaustive()
+    }
+}
+
+/// Ciphertext for the `X25519 + sntrup761 + HQC-128` suite (`0x0004`).
+///
+/// Wire form: `x25519 (32 B) ‖ ntru (1039 B) ‖ hqc128 (4433 B)` = **5504 bytes**.
+#[cfg(feature = "hqc")]
+#[derive(Clone, PartialEq, Eq)]
+pub struct X25519NtruHqcCiphertext {
+    /// Ephemeral X25519 public key (32 bytes).
+    pub x25519: [u8; 32],
+    /// sntrup761 ciphertext (1039 bytes).
+    pub ntru: ntru::Ciphertext,
+    /// HQC-128 ciphertext (4433 bytes).
+    pub hqc: hqc::CiphertextBytes,
+}
+
+#[cfg(feature = "hqc")]
+impl std::fmt::Debug for X25519NtruHqcCiphertext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("X25519NtruHqcCiphertext")
+            .field("x25519", &"32-byte ct")
+            .field("ntru", &"1039-byte ct")
+            .field("hqc", &"4433-byte ct")
+            .finish()
+    }
+}
+
+/// `X25519 + sntrup761 + HQC-128` hybrid KEM (suite `0x0004`).
+///
+/// Combines three genuinely independent mathematical foundations:
+/// classical ECC (`X25519`), non-cyclotomic lattice (`sntrup761`), and
+/// quasi-cyclic code-based syndrome decoding (`HQC-128`), plus optional
+/// symmetric pre-shared key (`psk`) mixing via [`combine_shared_secrets_v2`].
+#[cfg(feature = "hqc")]
+#[derive(Debug)]
+pub struct X25519NtruHqcKem;
+
+#[cfg(feature = "hqc")]
+impl X25519NtruHqcKem {
+    /// Generate a key pair from OS entropy.
+    pub fn generate_keypair() -> Result<(X25519NtruHqcPublicKey, X25519NtruHqcSecretKey)> {
+        let mut seed = [0u8; 32];
+        crate::fill_random(&mut seed)?;
+        let kp = Self::generate_keypair_from_seed(&seed)?;
+        seed.zeroize();
+        Ok(kp)
+    }
+
+    /// Deterministically derive a key pair from a 32-byte seed.
+    pub fn generate_keypair_from_seed(
+        seed: &[u8; 32],
+    ) -> Result<(X25519NtruHqcPublicKey, X25519NtruHqcSecretKey)> {
+        let mut x_scalar = [0u8; 32];
+        derive_n(seed, b"x25519", &mut x_scalar)?;
+        let x_public = X25519KeyPair::from_secret_key(&x_scalar)?
+            .public_key()
+            .as_bytes()
+            .to_owned();
+
+        let mut ntru_seed = [0u8; 32];
+        derive_n(seed, b"ntru-prime", &mut ntru_seed)?;
+        let (ntru_pk, ntru_sk) = ntru::NtruPrime::generate_keypair_from_seed(&ntru_seed);
+        ntru_seed.zeroize();
+
+        let mut hqc_seed = [0u8; hqc::SEED_SIZE];
+        derive_n(seed, b"hqc-128", &mut hqc_seed)?;
+        let (hqc_dk, hqc_ek) = hqc::Hqc128Kem::generate_keypair_from_seed(&hqc_seed);
+        hqc_seed.zeroize();
+
+        let public = X25519NtruHqcPublicKey {
+            x25519: x_public,
+            ntru: ntru_pk,
+            hqc: hqc_ek.as_bytes(),
+        };
+        let secret = X25519NtruHqcSecretKey {
+            x25519: x_scalar,
+            ntru: ntru_sk,
+            hqc: hqc_dk.to_seed(),
+        };
+        Ok((public, secret))
+    }
+
+    /// Encapsulate to a peer public key with empty transcript context and no PSK.
+    pub fn encapsulate<R: RngCore + CryptoRng>(
+        pk: &X25519NtruHqcPublicKey,
+        rng: &mut R,
+    ) -> Result<(X25519NtruHqcCiphertext, [u8; 32])> {
+        Self::encapsulate_with_psk(pk, b"", None, rng)
+    }
+
+    /// Encapsulate to a peer public key, binding `transcript_context`, all
+    /// recipient public keys, all ciphertexts, and optional `psk` into a 32-byte key.
+    pub fn encapsulate_with_psk<R: RngCore + CryptoRng>(
+        pk: &X25519NtruHqcPublicKey,
+        transcript_context: &[u8],
+        psk: Option<&[u8]>,
+        rng: &mut R,
+    ) -> Result<(X25519NtruHqcCiphertext, [u8; 32])> {
+        let (x_ct, mut ss_x) = x25519_encaps(&pk.x25519, rng)?;
+        let (ntru_ct, mut ss_n) = ntru::NtruPrime::encapsulate(&pk.ntru, rng);
+
+        let hqc_ek = hqc::Hqc128EncapsulationKey::from_bytes(&pk.hqc)?;
+        let (hqc_ct, mut ss_h) = hqc::Hqc128Kem::encapsulate(&hqc_ek, rng)?;
+
+        let ct = X25519NtruHqcCiphertext {
+            x25519: x_ct,
+            ntru: ntru_ct,
+            hqc: hqc_ct.as_bytes(),
+        };
+        let mut key = [0u8; 32];
+        let res = combine_shared_secrets_v2(
+            SUITE_X25519_SNTRUP761_HQC128,
+            transcript_context,
+            &[&pk.x25519, &pk.ntru, &pk.hqc],
+            &[&ct.x25519, &ct.ntru, &ct.hqc],
+            &[&ss_x, &ss_n, &ss_h],
+            psk,
+            &mut key,
+        );
+        ss_x.zeroize();
+        ss_n.zeroize();
+        ss_h.zeroize();
+        res?;
+        Ok((ct, key))
+    }
+
+    /// Decapsulate a ciphertext with empty transcript context and no PSK.
+    pub fn decapsulate(
+        sk: &X25519NtruHqcSecretKey,
+        ct: &X25519NtruHqcCiphertext,
+    ) -> Result<[u8; 32]> {
+        Self::decapsulate_with_psk(sk, ct, b"", None)
+    }
+
+    /// Decapsulate a ciphertext binding `transcript_context`, recipient public
+    /// keys (reconstructed from `sk`), ciphertexts, and optional `psk`.
+    pub fn decapsulate_with_psk(
+        sk: &X25519NtruHqcSecretKey,
+        ct: &X25519NtruHqcCiphertext,
+        transcript_context: &[u8],
+        psk: Option<&[u8]>,
+    ) -> Result<[u8; 32]> {
+        let x_pk = X25519KeyPair::from_secret_key(&sk.x25519)?
+            .public_key()
+            .as_bytes()
+            .to_owned();
+        let ntru_pk = ntru::NtruPrime::public_key(&sk.ntru);
+        let hqc_dk = hqc::Hqc128DecapsulationKey::from_seed(&sk.hqc);
+        let hqc_pk = hqc_dk.encapsulation_key().as_bytes();
+
+        let mut ss_x = x25519_decaps(&sk.x25519, &ct.x25519)?;
+        let mut ss_n = ntru::NtruPrime::decapsulate(&ct.ntru, &sk.ntru)?;
+        let hqc_ct = hqc::Hqc128Ciphertext::from_bytes(&ct.hqc)?;
+        let mut ss_h = hqc::Hqc128Kem::decapsulate(&hqc_dk, &hqc_ct);
+
+        let mut key = [0u8; 32];
+        let res = combine_shared_secrets_v2(
+            SUITE_X25519_SNTRUP761_HQC128,
+            transcript_context,
+            &[&x_pk, &ntru_pk, &hqc_pk],
+            &[&ct.x25519, &ct.ntru, &ct.hqc],
+            &[&ss_x, &ss_n, &ss_h],
+            psk,
+            &mut key,
+        );
+        ss_x.zeroize();
+        ss_n.zeroize();
+        ss_h.zeroize();
+        res?;
+        Ok(key)
+    }
+}
+
+// ──────────────────────────────────────────────────────────────────────
 // Tests
 // ──────────────────────────────────────────────────────────────────────
 
@@ -712,5 +1048,135 @@ mod tests {
         let (pk1, _) = X25519NtruMlKemKem::generate_keypair_from_seed(&seed).unwrap();
         let (pk2, _) = X25519NtruMlKemKem::generate_keypair_from_seed(&seed).unwrap();
         assert_eq!(pk1, pk2);
+    }
+
+    // ── Combiner v2 & Suite 0x0004 ──
+
+    #[test]
+    fn combiner_v2_binds_suite_len_transcript_pk_ct_psk() {
+        let mut base32 = [0u8; 32];
+        combine_shared_secrets_v2(
+            0x0004,
+            b"tx",
+            &[b"pk1"],
+            &[b"ct1"],
+            &[&[2u8; 32]],
+            Some(b"psk"),
+            &mut base32,
+        )
+        .unwrap();
+
+        // Output-length separation (32-byte key is NOT prefix of 64-byte key)
+        let mut out64 = [0u8; 64];
+        combine_shared_secrets_v2(
+            0x0004,
+            b"tx",
+            &[b"pk1"],
+            &[b"ct1"],
+            &[&[2u8; 32]],
+            Some(b"psk"),
+            &mut out64,
+        )
+        .unwrap();
+        assert_ne!(&out64[..32], &base32[..]);
+
+        // Suite ID separation
+        let mut other_suite = [0u8; 32];
+        combine_shared_secrets_v2(
+            0x0003,
+            b"tx",
+            &[b"pk1"],
+            &[b"ct1"],
+            &[&[2u8; 32]],
+            Some(b"psk"),
+            &mut other_suite,
+        )
+        .unwrap();
+        assert_ne!(other_suite, base32);
+
+        // Public-key binding separation
+        let mut other_pk = [0u8; 32];
+        combine_shared_secrets_v2(
+            0x0004,
+            b"tx",
+            &[b"pk2"],
+            &[b"ct1"],
+            &[&[2u8; 32]],
+            Some(b"psk"),
+            &mut other_pk,
+        )
+        .unwrap();
+        assert_ne!(other_pk, base32);
+
+        // PSK vs no-PSK separation
+        let mut no_psk = [0u8; 32];
+        combine_shared_secrets_v2(
+            0x0004,
+            b"tx",
+            &[b"pk1"],
+            &[b"ct1"],
+            &[&[2u8; 32]],
+            None,
+            &mut no_psk,
+        )
+        .unwrap();
+        assert_ne!(no_psk, base32);
+
+        // Confirmation tag matches deterministically and rejects transcript tampering
+        let tag1 = derive_confirmation_tag(&base32, b"tx");
+        let tag2 = derive_confirmation_tag(&base32, b"tx");
+        assert_eq!(tag1, tag2);
+        assert_ne!(tag1, derive_confirmation_tag(&base32, b"tx-tampered"));
+    }
+
+    #[cfg(feature = "hqc")]
+    #[test]
+    fn suite_0004_roundtrip_psk_and_all_legs_required() {
+        let seed = [0xC3u8; 32];
+        let (pk, sk) = X25519NtruHqcKem::generate_keypair_from_seed(&seed).unwrap();
+        let (pk2, _) = X25519NtruHqcKem::generate_keypair_from_seed(&seed).unwrap();
+        assert_eq!(pk, pk2);
+
+        let tx = b"vallum-suite-0x0004-transcript";
+        let psk = b"team-preshared-secret";
+        let (mut ct, k_send) =
+            X25519NtruHqcKem::encapsulate_with_psk(&pk, tx, Some(psk), &mut rng(9)).unwrap();
+        let k_recv = X25519NtruHqcKem::decapsulate_with_psk(&sk, &ct, tx, Some(psk)).unwrap();
+        assert_eq!(k_send, k_recv);
+        assert_ne!(k_send, [0u8; 32]);
+
+        // Transcript, PSK, and each leg must all be required
+        assert_ne!(
+            X25519NtruHqcKem::decapsulate_with_psk(&sk, &ct, b"wrong-tx", Some(psk)).unwrap(),
+            k_send
+        );
+        assert_ne!(
+            X25519NtruHqcKem::decapsulate_with_psk(&sk, &ct, tx, Some(b"wrong-psk")).unwrap(),
+            k_send
+        );
+        assert_ne!(
+            X25519NtruHqcKem::decapsulate_with_psk(&sk, &ct, tx, None).unwrap(),
+            k_send
+        );
+
+        ct.x25519[0] ^= 1;
+        assert_ne!(
+            X25519NtruHqcKem::decapsulate_with_psk(&sk, &ct, tx, Some(psk)).unwrap(),
+            k_send
+        );
+        ct.x25519[0] ^= 1;
+
+        ct.ntru[0] ^= 1;
+        assert_ne!(
+            X25519NtruHqcKem::decapsulate_with_psk(&sk, &ct, tx, Some(psk)).unwrap(),
+            k_send
+        );
+        ct.ntru[0] ^= 1;
+
+        ct.hqc[0] ^= 1;
+        assert_ne!(
+            X25519NtruHqcKem::decapsulate_with_psk(&sk, &ct, tx, Some(psk)).unwrap(),
+            k_send
+        );
     }
 }

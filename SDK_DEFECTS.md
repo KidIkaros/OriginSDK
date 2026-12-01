@@ -88,9 +88,11 @@ regression tests (`scalar_mul_matches_repeated_add`,
 FILE: `src/ec_schnorr.rs`
 
 Fixed: `compute_challenge` previously did `Scalar::from_repr(hash).unwrap_or_else(|| ... Scalar::ONE)`.
-When the SHA3 digest was >= n (~50% of inputs), `from_repr` returned None and the
-challenge collapsed to `Scalar::ONE` — so two distinct messages could hash to the
-SAME challenge, letting `verify` accept a tampered message (false positive).
+When the SHA3 digest was >= n (probability ≈ 2^-128 for a 256-bit digest, not
+~50% as originally stated), `from_repr` returned None and the challenge
+collapsed to `Scalar::ONE`. This is a real code defect, but at random the
+branch is effectively unreachable; no practical forgery is demonstrated
+(LS-1 liveness probe: 0/256 tampered accepts, P ≈ 2^-127.7).
 
 Fix: `compute_challenge` now uses `Scalar::from_repr_reduced(&hash)` which
 deterministically reduces the digest mod n (never collapses to ONE).

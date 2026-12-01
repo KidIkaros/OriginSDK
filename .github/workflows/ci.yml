@@ -39,6 +39,8 @@ jobs:
         timeout-minutes: 10
       - run: cargo test --test ntru_prime_kat
         timeout-minutes: 5
+      - run: cargo test --test ct_confirm_static
+        timeout-minutes: 5
       - run: cargo test --test falcon_kat
       - run: cargo test --test format_golden_vectors
       - run: cargo test --test hybrid_rigorous -- --test-threads=2

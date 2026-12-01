@@ -86,6 +86,7 @@ impl Falcon1024Signer {
     }
 
     /// Verify a signature against this signer's public key.
+    #[must_use = "signature verification result must be checked"]
     pub fn verify(&self, message: &[u8], signature: &[u8]) -> bool {
         let Ok(sig) = crate::pqc::falcon1024::FalconSignature::from_bytes(signature) else {
             return false;
@@ -94,6 +95,7 @@ impl Falcon1024Signer {
     }
 
     /// Verify a signature against an arbitrary Falcon-1024 public key.
+    #[must_use = "signature verification result must be checked"]
     pub fn verify_with_pubkey(pubkey: &[u8], message: &[u8], signature: &[u8]) -> bool {
         let Ok(pk) = crate::pqc::falcon1024::FalconPublicKey::from_bytes(pubkey) else {
             return false;
@@ -148,6 +150,7 @@ impl Falcon512Signer {
     }
 
     /// Verify a signature against this signer's public key.
+    #[must_use = "signature verification result must be checked"]
     pub fn verify(&self, message: &[u8], signature: &[u8]) -> bool {
         let sig = crate::pqc::falcon512::Falcon512Signature(signature.to_vec());
         crate::pqc::falcon512::verify(message, &sig, &self.pk)

@@ -6,6 +6,7 @@ use crate::error::{CryptoError, Result};
 use crate::internal::hkdf::{
     derive_subkeys as native_derive_subkeys, derive_subkeys_blake3 as native_derive_subkeys_blake3,
     hkdf_blake3 as native_hkdf_blake3, hkdf_sha3_256 as native_hkdf,
+    hkdf_sha3_512 as native_hkdf_sha3_512,
 };
 
 /// Derive subkeys using HKDF-SHA3-256
@@ -17,6 +18,18 @@ pub fn hkdf_sha3_256(
 ) -> Result<()> {
     native_hkdf(hkdf_salt, master_key, info, output)
         .map_err(|e| CryptoError::Kdf(format!("HKDF failed: {}", e)))?;
+    Ok(())
+}
+
+/// Derive subkeys using HKDF-SHA3-512 (512-bit PRK for symmetric ratchet chaining states).
+pub fn hkdf_sha3_512(
+    master_key: &[u8],
+    hkdf_salt: Option<&[u8]>,
+    info: &[u8],
+    output: &mut [u8],
+) -> Result<()> {
+    native_hkdf_sha3_512(hkdf_salt, master_key, info, output)
+        .map_err(|e| CryptoError::Kdf(format!("HKDF-SHA3-512 failed: {}", e)))?;
     Ok(())
 }
 
@@ -201,5 +214,34 @@ mod tests {
         hkdf_blake3(&master_key, Some(&salt), b"info2", &mut out2).unwrap();
 
         assert_ne!(out1, out2);
+    }
+
+    // ---- HKDF-SHA3-512 ----
+
+    #[test]
+    fn test_hkdf_sha3_512_64_byte_chaining_key() {
+        let master_key = [1u8; 32];
+        let salt = [2u8; 32];
+        let mut chain1 = [0u8; 64];
+        let mut chain2 = [0u8; 64];
+
+        hkdf_sha3_512(&master_key, Some(&salt), b"ratchet-v1", &mut chain1).unwrap();
+        hkdf_sha3_512(&master_key, Some(&salt), b"ratchet-v1", &mut chain2).unwrap();
+        assert_eq!(chain1, chain2);
+        assert_ne!(chain1, [0u8; 64]);
+
+        let mut other_info = [0u8; 64];
+        hkdf_sha3_512(&master_key, Some(&salt), b"ratchet-v2", &mut other_info).unwrap();
+        assert_ne!(chain1, other_info);
+
+        let mut other_salt = [0u8; 64];
+        hkdf_sha3_512(&master_key, Some(&[3u8; 32]), b"ratchet-v1", &mut other_salt).unwrap();
+        assert_ne!(chain1, other_salt);
+
+        let mut empty = [];
+        assert!(hkdf_sha3_512(&master_key, None, b"", &mut empty).is_ok());
+
+        let mut too_long = vec![0u8; 255 * 64 + 1];
+        assert!(hkdf_sha3_512(&master_key, None, b"", &mut too_long).is_err());
     }
 }

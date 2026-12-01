@@ -9,8 +9,8 @@
 //!
 //! ## Design Philosophy
 //!
-//! Following the colleague's threat model, this module targets DSA (Digital Signature
-//! Algorithms) as the primary attack surface. By pairing classical high-security curves
+//! Digital signatures are a primary attack surface across both classical
+//! and post-quantum threat models. By pairing classical high-security curves
 //! (Ed25519, Ed448) with post-quantum primitives (Falcon, SPHINCS+/SLH-DSA,
 //! and SHAKE/Skein/BLAKE3 hashes), we get:
 //!
@@ -61,13 +61,13 @@
 //!
 //! ```rust
 //! use origin_crypto_sdk::signing::hybrid::{Ed25519Falcon1024, falcon1024_keygen};
-//! use ed25519_dalek::SigningKey;
+//! use origin_crypto_sdk::Ed25519SigningKey;
 //!
 //! // Generate Falcon keypair
 //! let (falcon_pk, falcon_sk) = falcon1024_keygen(&[42u8; 32]).unwrap();
 //!
 //! // Generate Ed25519 keypair
-//! let ed_sk = SigningKey::from_bytes(&[1u8; 32]);
+//! let ed_sk = Ed25519SigningKey::from_bytes(&[1u8; 32]);
 //! let ed_pk = ed_sk.verifying_key();
 //!
 //! let message = b"Important message";

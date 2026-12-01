@@ -2,6 +2,17 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
+## [0.8.1] — 2026-12-01
+
+### Security — supply chain (RUSTSEC remediation)
+- **curve25519-dalek 4.1.3 → 5.x** via `ed25519-dalek` 2→3 and `x25519-dalek` 2.0.1→3
+  (RUSTSEC-2026-0620: AVX-512 scalar-multiplication arithmetic bug). API-compatible;
+  all 851 tests and KATs pass unchanged.
+- **crypto-bigint → 0.7.11** (RUSTSEC-2026-0387: constant-time timing variability; via p256/ecdsa).
+- **ctutils 0.4.2 → 0.4.8** (RUSTSEC-2026-0385).
+- Accepted with reason: `rustix` xattr unsoundness warning (RUSTSEC-2026-0486) —
+  transitive via `tempfile`, test infrastructure only, no xattr call in any crypto path.
+
 ## [0.8.0] — 2026-11-30
 
 ### ⚠ BREAKING — hybrid signature wire format

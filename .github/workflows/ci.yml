@@ -177,11 +177,18 @@ jobs:
           crate: cargo-tarpaulin
           version: "0.37"
       - name: Run coverage with gate
+        # --timeout is tarpaulin's hang detector: it kills the run after N
+        # seconds of total harness silence, not per-test. SLH-DSA-SHAKE-128s
+        # signing is intrinsically expensive and llvm instrumentation
+        # multiplies it (~100s+ per sign on 4-core runners), so the slowest
+        # legitimately-finishing tests can keep the harness silent well past
+        # 300s even though work is progressing. 900s of total silence still
+        # indicates a genuine hang. The 77% gate itself is unchanged.
         run: |
           cargo tarpaulin --lib \
             --features slh-dsa,ml-dsa,pqc-simd,test-utils \
             --engine Llvm \
-            --timeout 300 \
+            --timeout 900 \
             --out Html \
             --fail-under 77
       - name: Upload coverage report

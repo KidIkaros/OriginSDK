@@ -455,19 +455,41 @@ mod tests {
         assert!(verify(msg, &h2, &pk).is_ok());
     }
 
+    // The SHAKE-128s signing operation is intrinsically expensive (~2.4s
+    // optimized, ~5.6s in the test profile) and the coverage instrumented
+    // build multiplies that further. These tests are deliberately split into
+    // fine-grained units — one signing operation per test at most — so the
+    // harness parallelizes them across cores instead of serializing several
+    // signs into a single long-running test. A single multi-sign test pushed
+    // the coverage job past its silence timeout on 4-core CI runners.
+    // Every assertion from the original monolithic test is preserved.
+
     #[test]
-    fn test_slhdsa_128s_compact_and_hedged() {
+    fn test_slhdsa_128s_keygen_deterministic() {
         let seed = [0x77u8; 32];
-        let (pk1, sk1) = generate_keypair_128s_from_seed(&seed).unwrap();
+        let (pk1, _) = generate_keypair_128s_from_seed(&seed).unwrap();
         let (pk2, _) = generate_keypair_128s_from_seed(&seed).unwrap();
         assert_eq!(pk1.as_bytes(), pk2.as_bytes());
+    }
+
+    #[test]
+    fn test_slhdsa_128s_sign_verify_roundtrip() {
+        let seed = [0x77u8; 32];
+        let (pk1, sk1) = generate_keypair_128s_from_seed(&seed).unwrap();
 
         let msg = b"compact slh-dsa 128s";
         let sig = sign_128s(msg, &sk1).unwrap();
         assert_eq!(sig.len(), sizes::SIGNATURE_128S);
         assert!(verify_128s(msg, &sig, &pk1).is_ok());
         assert!(verify_128s(b"tampered", &sig, &pk1).is_err());
+    }
 
+    #[test]
+    fn test_slhdsa_128s_hedged_distinct_signatures() {
+        let seed = [0x77u8; 32];
+        let (pk1, sk1) = generate_keypair_128s_from_seed(&seed).unwrap();
+
+        let msg = b"compact slh-dsa 128s";
         let mut rng = crate::drbg::ChaCha20Rng::from_seed([0x22u8; 32]);
         let h1 = sign_128s_hedged(msg, &sk1, &mut rng).unwrap();
         let h2 = sign_128s_hedged(msg, &sk1, &mut rng).unwrap();

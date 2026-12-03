@@ -1583,6 +1583,7 @@ mod tests {
 
     macro_rules! hqc_variant_tests {
         ($kem:ty, $name:ident) => {
+            #[cfg(feature = "hqc")]
             #[test]
             fn $name() {
                 let seed = [0xC3u8; 32];
@@ -1641,6 +1642,7 @@ mod tests {
         suite_0006_roundtrip_psk_and_all_legs_required
     );
 
+    #[cfg(feature = "hqc")]
     #[test]
     fn experimental_suites_share_wire_but_derive_distinct_keys() {
         // Identical seed, keys, transcript, and deterministic encapsulation rng:

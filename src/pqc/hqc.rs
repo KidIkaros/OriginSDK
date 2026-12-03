@@ -70,10 +70,9 @@ impl Hqc128Kem {
         m: &[u8; MSG_SIZE],
         salt: &[u8; SALT_SIZE],
     ) -> Result<(Hqc128Ciphertext, SharedSecret)> {
-        let (ct, ss) = ek
-            .0
-            .encapsulate_deterministic(m, salt)
-            .map_err(|e| CryptoError::Pqc(format!("HQC-128 encapsulation failed: {e:?}")))?;
+        let (ct, ss) =
+            ek.0.encapsulate_deterministic(m, salt)
+                .map_err(|e| CryptoError::Pqc(format!("HQC-128 encapsulation failed: {e:?}")))?;
         let mut ss_out = [0u8; SS_SIZE];
         ss_out.copy_from_slice(ss.as_ref());
         // `ss` (`hqc_kem::SharedSecret`) zeroizes on drop.

@@ -235,7 +235,13 @@ mod tests {
         assert_ne!(chain1, other_info);
 
         let mut other_salt = [0u8; 64];
-        hkdf_sha3_512(&master_key, Some(&[3u8; 32]), b"ratchet-v1", &mut other_salt).unwrap();
+        hkdf_sha3_512(
+            &master_key,
+            Some(&[3u8; 32]),
+            b"ratchet-v1",
+            &mut other_salt,
+        )
+        .unwrap();
         assert_ne!(chain1, other_salt);
 
         let mut empty = [];

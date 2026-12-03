@@ -137,3 +137,15 @@ name = "crypto_benchmarks"
 harness = false
 required-features = ["slh-dsa", "ml-dsa", "test-utils"]
 
+
+# Test-build performance: the RustCrypto primitives (slh-dsa, ml-dsa, sha3)
+# are generic-heavy, so their hot loops are monomorphized into THIS crate's
+# codegen units rather than compiled inside the dependency — a
+# `[profile.*.package."*"]` override cannot reach them ("*" excludes workspace
+# members). At opt-level 0 a single SLH-DSA-SHAKE-128s sign takes ~160-190s,
+# which is what timed out the coverage job (per-test limit 300s) and made
+# `cargo test --all-features` take 15+ minutes in CI. opt-level 2 in the test
+# profile drops that sign to ~5s. Coverage fidelity is preserved: llvm-cov
+# instrumentation is emitted at the frontend before optimization passes.
+[profile.test]
+opt-level = 2

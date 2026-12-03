@@ -11,6 +11,15 @@
 To make independent review immediately fundable and unblock production claims across the entire Origin stack (`origin-notary`, `origin-web`, `origin-cbom` signed reports, `origin-seal`, `Arca`), the scope below is split into two phases:
 
 - **Phase 1 — Narrow Commercial Core:** `signing::hybrid`, `kem::hybrid` combiners (`combine_shared_secrets`, `combine_shared_secrets_v2`, `derive_confirmation_tag`, `Suite 0x0004` over `X25519 + HQC-128` + `sntrup761`), and downstream Layer 1 kernel crates (`origin-policy`, `origin-envelope` `OENV` v1, `origin-identity` core) running over externally maintained Tier-A crates (`ed25519-dalek`, `x25519-dalek`, `falcon-rs`, `slh-dsa`, `ml-kem`, `hqc-kem`, `chacha20-blake3`, `argon2`, `sha3`, `blake3`).
+
+> **Experimental disclosure (2026-12):** Suite `0x0006` — a dual-KDF combiner
+> variant of `0x0004` (HKDF-SHA3-512 ∥ HKDF-BLAKE3, XOR-combined) — exists on
+> `main` behind the `hqc` feature, marked experimental with unstable semantics.
+> It is **not** the recommended posture, is not adopted by any downstream
+> product, and is **out of audit scope** unless the operator adopts it
+> pre-freeze — in which case it joins Phase 1 as ~60 additional lines of
+> combiner surface. Suite id `0x0005` is retired (evaluated and rejected
+> pre-publication; never shipped in a release).
 - **Phase 2 — Custom Primitives & Sovereignty Extensions:** `sntrup761` (+ AVX2), `Ed41417`, native ChaCha20/Poly1305, `ChaCha20-DRBG`, `ORGB` v2 persistence details, Reed-Solomon sharding, and `compressed`.
 
 ### 1.1 Custom cryptographic implementations (highest priority)
@@ -132,7 +141,8 @@ To make independent review immediately fundable and unblock production claims ac
 
 ## 3. Test Coverage Summary
 
-455 lib unit tests + 269 integration tests across 15 binaries:
+525 lib unit tests + integration suites across 15 binaries — **812 tests total**
+passing under `cargo test --all-targets` (verified 2026-12-04):
 
 | Test Suite | Tests | Category |
 |-----------|-------|----------|
@@ -182,8 +192,23 @@ the fuzz loop (`fuzz_falcon` ≈52k runs/smoke).
 2. **Read** `VIABILITY_ASSESSMENT.md` for the full assessment context.
 3. **Read** `docs/ARCHITECTURE.md` (layer rules), `docs/CONSTANT_TIME.md`
    (CT posture + residual risks), `docs/DESIGN_AUDIT.md` (internal audit
-   dispositions), `docs/MIGRATION_0_6_TO_0_7.md` (format migration),
-   `docs/BENCHMARKS.md` (perf baseline), `FORMAT_REGISTRY.md` (wire formats).
+   dispositions), `docs/AUDIT-NOTE-hybrid-combiner.md` (signature-combiner
+   separability analysis), `docs/RESEARCH-NOTE-cryptanalysis-evidence.md`
+   (algorithm-selection evidence base), `docs/MIGRATION_0_6_TO_0_7.md`
+   (format migration), `docs/BENCHMARKS.md` (perf baseline),
+   `FORMAT_REGISTRY.md` (wire formats).
+
+> **Literature validation the reviewer should know:** the v2 KEM combiner's
+> transcript- and public-key binding is not merely intuition — Giacon/Heuer/
+> Poettering's KEM-combiner formalization (PKC 2018) establishes the
+> split-key-PRF robustness shape this construction follows, and
+> *Transcript-Bound Combiners for Downgrade-Resilient Hybrid PQ Key
+> Establishment* (arXiv:2609.21273, 2026) proves that combiners ignoring the
+> transcript are downgradable with certainty while transcript binding blocks
+> the attack up to negligible probability. The v2 combiner binds the full
+> transcript, both public keys, and both ciphertexts — the construction the
+> literature says is necessary. The reviewer is invited to verify the
+> *sufficiency* direction on this specific composition.
 4. **Review** custom implementations listed in §1.1, focusing on:
    - Correctness of arithmetic (NTRU Prime, Ed41417 — secp256k1 is now
      `k256`, externally maintained)
@@ -202,7 +227,7 @@ the fuzz loop (`fuzz_falcon` ≈52k runs/smoke).
 ## 6. Reproduction
 
 ```bash
-# Full test suite (455 lib + 269 integration)
+# Full test suite (525 lib + integration; 812 total as of 2026-12-04)
 cargo test --all-targets
 
 # Official NIST sntrup761 KAT execution (default backend only)

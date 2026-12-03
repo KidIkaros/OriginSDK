@@ -231,22 +231,6 @@ pub fn combine_shared_secrets_v2(
     result
 }
 
-/// BLAKE3 variant of the v2 combiner (experimental, Suite `0x0005`).
-///
-/// Identical input layout and binding structure to [`combine_shared_secrets_v2`],
-/// but derives via `HKDF-BLAKE3` and binds `BLAKE3(pk_i)` instead of
-/// `SHA3-256(pk_i)`. Deliberate trade-offs versus the SHA-3 v2 combiner:
-///
-/// - the PRK margin drops from 512 to 256 bits (still far above the suite's
-///   128-bit target);
-/// - BLAKE3 is not a FIPS-202 primitive — a documented non-NIST deviation in
-///   the tradition of this crate's standards posture;
-/// - the funnel remains a *single* hash construction either way — see
-///   [`combine_shared_secrets_v2_dual`] for the variant that removes that
-///   single point.
-///
-/// Maximum output is 8160 bytes (255 × BLAKE3 output), not the SHA-3-512
-/// variant's 16320.
 /// Dual-KDF combiner (experimental, Suite `0x0006`).
 ///
 /// The v2 combiner is the single funnel where every component KEM family's
@@ -1039,12 +1023,14 @@ impl X25519NtruHqcKem {
 }
 
 // ──────────────────────────────────────────────────────────────────────
-// Experimental combiner-variant suites (0x0005 / 0x0006)
+// Experimental combiner-variant suite (0x0006)
 //
 // Same KEM legs and identical wire formats as Suite 0x0004 — only the final
-// combiner differs. These exist to compare the combiner variants empirically
-// before any adoption decision; they are experimental and are NOT the
-// recommended production posture.
+// combiner differs. It exists to compare the combiner variants empirically
+// before any adoption decision; it is experimental and is NOT the
+// recommended production posture. (Id 0x0005 — the BLAKE3-only variant —
+// is retired: evaluated in the same experiment and rejected pre-publication
+// as strictly dominated.)
 // ──────────────────────────────────────────────────────────────────────
 
 /// Combiner selection for the HQC-suite family.
@@ -1532,7 +1518,7 @@ mod tests {
         );
     }
 
-    // ── Experimental combiner-variant suites (0x0005 / 0x0006) ─────────────
+    // ── Experimental combiner-variant suite (0x0006) ────────────────────
 
     macro_rules! hqc_variant_tests {
         ($kem:ty, $name:ident) => {
@@ -1667,7 +1653,7 @@ mod tests {
 
         // binding: suite, transcript, psk
         for (suite, tx, psk) in [
-            (0x0005u16, b"tx" as &[u8], Some(b"psk" as &[u8])),
+            (0x00FFu16, b"tx" as &[u8], Some(b"psk" as &[u8])),
             (0x0006, b"tx2", Some(b"psk")),
             (0x0006, b"tx", None),
         ] {

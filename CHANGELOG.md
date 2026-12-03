@@ -2,6 +2,18 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+- **Suite `0x0006` (dual-KDF combiner) adopted as the preferred posture**
+  (operator decision, 2026-12-04). Wire semantics are committed — frozen
+  vectors pin byte-exact behavior. Suite `0x0004` remains published and
+  supported as the SHA-3-only posture. Rationale: the dual funnel removes
+  the single hash construction every KEM family's security otherwise
+  converges on, completing the multi-family doctrine through the combiner.
+  Cost accepted: ~60 lines of consensus combiner surface joining the audit
+  scope; industry practice (single-hash funnels) knowingly exceeded.
+
 ## [0.8.1] — 2026-12-01
 
 ### Security — supply chain (RUSTSEC remediation)

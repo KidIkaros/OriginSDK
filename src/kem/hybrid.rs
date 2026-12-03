@@ -47,14 +47,18 @@
 //! | `0x0002` | X25519 + ML-KEM-768 | `ml-kem` |
 //! | `0x0003` | X25519 + sntrup761 + ML-KEM-768 | `ml-kem` |
 //! | `0x0004` | X25519 + sntrup761 + HQC-128 | `hqc` |
-//! | `0x0006` | X25519 + sntrup761 + HQC-128, dual-KDF combiner (**experimental**) | `hqc` |
+//! | `0x0006` | X25519 + sntrup761 + HQC-128, dual-KDF combiner (**preferred**) | `hqc` |
 //!
 //! Suite `0x0006` shares the exact wire formats of `0x0004`; only the final
-//! combiner differs. It is not the recommended posture yet, and its semantics
-//! must not be treated as stable. Id `0x0005` is retired: it belonged to the
-//! BLAKE3-only variant, evaluated in the combiner experiment and rejected
-//! pre-publication (strictly dominated — it relocates the single hash funnel
-//! rather than removing it).
+//! combiner differs. **Adopted 2026-12-04 as the preferred posture**: the
+//! dual-KDF funnel removes the single hash construction every KEM family's
+//! security otherwise converges on, completing the multi-family doctrine
+//! through the combiner. Wire semantics are committed — frozen vectors pin
+//! the byte-exact behavior — and downstream consumers may rely on them.
+//! Suite `0x0004` remains published and supported as the SHA-3-only posture.
+//! Id `0x0005` is retired: it belonged to the BLAKE3-only variant, evaluated
+//! in the combiner experiment and rejected pre-publication (strictly
+//! dominated — it relocates the single hash funnel rather than removing it).
 //!
 //! The suite id is a *label*; it is fed into the combiner's `context` so two
 //! suites can never derive the same key from the same secrets.
@@ -87,7 +91,7 @@ pub const SUITE_X25519_SNTRUP761_MLKEM768: u16 = 0x0003;
 #[cfg(feature = "hqc")]
 pub const SUITE_X25519_SNTRUP761_HQC128: u16 = 0x0004;
 /// Suite id: `X25519 + sntrup761 + HQC-128` with the dual-KDF combiner
-/// (experimental — see [`combine_shared_secrets_v2_dual`]).
+/// (preferred posture — see [`combine_shared_secrets_v2_dual`]).
 ///
 /// Note: id `0x0005` is retired — it was assigned to the BLAKE3-only combiner
 /// variant evaluated in the combiner experiment and rejected pre-publication
@@ -231,7 +235,7 @@ pub fn combine_shared_secrets_v2(
     result
 }
 
-/// Dual-KDF combiner (experimental, Suite `0x0006`).
+/// Dual-KDF combiner (Suite `0x0006`, preferred posture).
 ///
 /// The v2 combiner is the single funnel where every component KEM family's
 /// security converges on one hash construction. This variant removes that
@@ -1023,14 +1027,13 @@ impl X25519NtruHqcKem {
 }
 
 // ──────────────────────────────────────────────────────────────────────
-// Experimental combiner-variant suite (0x0006)
+// Dual-KDF combiner suite (0x0006) — the preferred posture
 //
 // Same KEM legs and identical wire formats as Suite 0x0004 — only the final
-// combiner differs. It exists to compare the combiner variants empirically
-// before any adoption decision; it is experimental and is NOT the
-// recommended production posture. (Id 0x0005 — the BLAKE3-only variant —
-// is retired: evaluated in the same experiment and rejected pre-publication
-// as strictly dominated.)
+// combiner differs. Adopted 2026-12-04 (operator decision): the funnel is
+// hybrid, consistent with the multi-family doctrine of the suites it serves.
+// (Id 0x0005 — the BLAKE3-only variant — is retired: evaluated in the
+// combiner experiment and rejected pre-publication as strictly dominated.)
 // ──────────────────────────────────────────────────────────────────────
 
 /// Combiner selection for the HQC-suite family.
@@ -1219,7 +1222,7 @@ hqc_variant_kem!(
     X25519NtruHqcDualKem,
     SUITE_X25519_SNTRUP761_HQC128_DUAL,
     HqcCombiner::Dual,
-    "`X25519 + sntrup761 + HQC-128` hybrid KEM with the dual-KDF combiner (suite `0x0006`, experimental)."
+    "`X25519 + sntrup761 + HQC-128` hybrid KEM with the dual-KDF combiner (suite `0x0006`, preferred)."
 );
 
 // ──────────────────────────────────────────────────────────────────────
@@ -1518,7 +1521,7 @@ mod tests {
         );
     }
 
-    // ── Experimental combiner-variant suite (0x0006) ────────────────────
+    // ── Dual-KDF combiner-variant suite (0x0006) ────────────────────────
 
     macro_rules! hqc_variant_tests {
         ($kem:ty, $name:ident) => {
@@ -1530,7 +1533,7 @@ mod tests {
                 let (pk2, _) = <$kem>::generate_keypair_from_seed(&seed).unwrap();
                 assert_eq!(pk, pk2);
 
-                let tx = b"vallum-experimental-suite-transcript";
+                let tx = b"vallum-dual-suite-transcript";
                 let psk = b"team-preshared-secret";
                 let (mut ct, k_send) =
                     <$kem>::encapsulate_with_psk(&pk, tx, Some(psk), &mut rng(9)).unwrap();
@@ -1579,7 +1582,7 @@ mod tests {
 
     #[cfg(feature = "hqc")]
     #[test]
-    fn experimental_suites_share_wire_but_derive_distinct_keys() {
+    fn combiner_variant_suites_share_wire_but_derive_distinct_keys() {
         // Identical seed, keys, transcript, and deterministic encapsulation rng:
         // the ciphertext legs must be byte-identical across both suites
         // (same wire format), while the derived session keys must all differ —

@@ -682,12 +682,12 @@
       "description": "Hybrid post-quantum cryptography SDK — see STABILITY.md for evidence tiers",
       "name": "origin-crypto-sdk",
       "type": "library",
-      "version": "0.9.0"
+      "version": "0.10.0"
     },
     "tools": [
       {
         "name": "origin-crypto-sdk cbom generator",
-        "version": "0.9.0"
+        "version": "0.10.0"
       }
     ]
   },

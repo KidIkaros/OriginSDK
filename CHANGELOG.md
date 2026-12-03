@@ -2,17 +2,31 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
-## [Unreleased]
+## [0.10.0] — 2026-12-04
+
+### Added
+- **Suite `0x0006` — `X25519NtruHqcDualKem`**: the dual-KDF combiner variant
+  of Suite `0x0004` (`HKDF-SHA3-512` ∥ `HKDF-BLAKE3`, XOR-combined), with
+  frozen vectors pinning byte-exact wire behavior.
 
 ### Changed
-- **Suite `0x0006` (dual-KDF combiner) adopted as the preferred posture**
-  (operator decision, 2026-12-04). Wire semantics are committed — frozen
-  vectors pin byte-exact behavior. Suite `0x0004` remains published and
-  supported as the SHA-3-only posture. Rationale: the dual funnel removes
-  the single hash construction every KEM family's security otherwise
-  converges on, completing the multi-family doctrine through the combiner.
-  Cost accepted: ~60 lines of consensus combiner surface joining the audit
-  scope; industry practice (single-hash funnels) knowingly exceeded.
+- **Suite `0x0006` adopted as the preferred posture** (operator decision,
+  2026-12-04). Wire semantics are committed. Suite `0x0004` remains published
+  and supported as the SHA-3-only posture. Rationale: the dual funnel removes
+  the single hash construction every KEM family's security otherwise converges
+  on, completing the multi-family doctrine through the combiner. Cost accepted:
+  ~60 lines of consensus combiner surface joining the audit scope; industry
+  practice (single-hash funnels) knowingly exceeded.
+
+## [0.9.0] — 2026-12-01
+
+### Added
+- **Suite `0x0004` — `X25519NtruHqcKem`**: X25519 + sntrup761 + HQC-128
+  post-lattice hybrid KEM, adding non-lattice code-based PQ diversity.
+- Transcript- and public-key-bound hybrid combiner v2
+  (`combine_shared_secrets_v2`, `derive_confirmation_tag`), HKDF/HMAC-SHA3-512,
+  and SLH-DSA-128s hedged signing support.
+- LS-1 constant-time gate and accompanying CBOM/test coverage.
 
 ## [0.8.1] — 2026-12-01
 

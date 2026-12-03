@@ -53,6 +53,8 @@ pub use crate::kem::hybrid::{
     X25519NtruHqcCiphertext, X25519NtruHqcKem, X25519NtruHqcPublicKey, X25519NtruHqcSecretKey,
     SUITE_X25519_SNTRUP761_HQC128,
 };
+#[cfg(feature = "hqc")]
+pub use crate::kem::hybrid::{X25519NtruHqcDualKem, SUITE_X25519_SNTRUP761_HQC128_DUAL};
 #[cfg(feature = "ml-kem")]
 pub use crate::kem::hybrid::{
     X25519NtruMlKemCiphertext, X25519NtruMlKemKem, X25519NtruMlKemPublicKey,

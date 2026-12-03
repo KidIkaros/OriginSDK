@@ -352,7 +352,8 @@ pub use x25519::{X25519KeyPair, X25519PublicKey, X25519SharedSecret};
 pub use kem::hybrid::{combine_shared_secrets_v2, derive_confirmation_tag};
 #[cfg(feature = "hqc")]
 pub use kem::hybrid::{
-    X25519NtruHqcCiphertext, X25519NtruHqcKem, X25519NtruHqcPublicKey, X25519NtruHqcSecretKey,
+    combine_shared_secrets_v2_dual, X25519NtruHqcCiphertext, X25519NtruHqcDualKem,
+    X25519NtruHqcKem, X25519NtruHqcPublicKey, X25519NtruHqcSecretKey,
 };
 
 // MAC

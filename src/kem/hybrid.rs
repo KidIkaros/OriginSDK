@@ -47,6 +47,14 @@
 //! | `0x0002` | X25519 + ML-KEM-768 | `ml-kem` |
 //! | `0x0003` | X25519 + sntrup761 + ML-KEM-768 | `ml-kem` |
 //! | `0x0004` | X25519 + sntrup761 + HQC-128 | `hqc` |
+//! | `0x0006` | X25519 + sntrup761 + HQC-128, dual-KDF combiner (**experimental**) | `hqc` |
+//!
+//! Suite `0x0006` shares the exact wire formats of `0x0004`; only the final
+//! combiner differs. It is not the recommended posture yet, and its semantics
+//! must not be treated as stable. Id `0x0005` is retired: it belonged to the
+//! BLAKE3-only variant, evaluated in the combiner experiment and rejected
+//! pre-publication (strictly dominated — it relocates the single hash funnel
+//! rather than removing it).
 //!
 //! The suite id is a *label*; it is fed into the combiner's `context` so two
 //! suites can never derive the same key from the same secrets.
@@ -78,11 +86,25 @@ pub const SUITE_X25519_SNTRUP761_MLKEM768: u16 = 0x0003;
 /// Suite id: `X25519 + sntrup761 + HQC-128` (non-cyclotomic, non-lattice PQ diversity).
 #[cfg(feature = "hqc")]
 pub const SUITE_X25519_SNTRUP761_HQC128: u16 = 0x0004;
+/// Suite id: `X25519 + sntrup761 + HQC-128` with the dual-KDF combiner
+/// (experimental — see [`combine_shared_secrets_v2_dual`]).
+///
+/// Note: id `0x0005` is retired — it was assigned to the BLAKE3-only combiner
+/// variant evaluated in the combiner experiment and rejected pre-publication
+/// (strictly dominated: relocates the single hash point instead of removing
+/// it, and trades scrutiny depth without buying diversity). The id will not
+/// be reused.
+#[cfg(feature = "hqc")]
+pub const SUITE_X25519_SNTRUP761_HQC128_DUAL: u16 = 0x0006;
 
 /// Fixed domain label for the combiner HKDF `info` (v1).
 const COMBINER_INFO: &[u8] = b"origin-crypto-sdk:kem:hybrid:v1";
 /// Fixed domain label for the transcript- and public-key-bound combiner (v2).
 const COMBINER_V2_INFO: &[u8] = b"origin-crypto-sdk:kem:hybrid:v2";
+/// Domain label for the SHA-3 channel of the dual-KDF combiner.
+const COMBINER_V2_DUAL_SHA3_INFO: &[u8] = b"origin-crypto-sdk:kem:hybrid:v2-dual:sha3";
+/// Domain label for the BLAKE3 channel of the dual-KDF combiner.
+const COMBINER_V2_DUAL_BLAKE3_INFO: &[u8] = b"origin-crypto-sdk:kem:hybrid:v2-dual:blake3";
 /// Fixed domain label for explicit key-confirmation MAC tags.
 const CONFIRM_V2_INFO: &[u8] = b"origin-crypto-sdk:kem:confirm:v2";
 /// Domain label for seed-derived sub-key material.
@@ -92,6 +114,9 @@ const DERIVE_INFO: &[u8] = b"origin-crypto-sdk:kem:hybrid:derive:v1";
 const MAX_OUTPUT: usize = 255 * 32;
 /// Maximum HKDF-SHA3-512 output (255 × 64 bytes).
 const MAX_OUTPUT_V2: usize = 255 * 64;
+/// Maximum HKDF-BLAKE3 output (255 × 32 bytes) — the binding constraint for
+/// the BLAKE3 and dual-KDF combiner variants.
+const MAX_OUTPUT_V2_BLAKE3: usize = 255 * 32;
 
 // ──────────────────────────────────────────────────────────────────────
 // The combiner
@@ -184,64 +209,231 @@ pub fn combine_shared_secrets_v2(
     psk: Option<&[u8]>,
     output: &mut [u8],
 ) -> Result<()> {
-    if shared_secrets.is_empty() {
-        return Err(CryptoError::InvalidParameter(
-            "hybrid KEM combiner v2: no component shared secrets".to_string(),
-        ));
-    }
     if output.is_empty() || output.len() > MAX_OUTPUT_V2 {
         return Err(CryptoError::InvalidParameter(format!(
             "hybrid KEM combiner v2: invalid output length {} (must be 1..={MAX_OUTPUT_V2})",
             output.len()
         )));
     }
+    let (mut salt, mut ikm) = build_v2_inputs(
+        suite_id,
+        transcript_context,
+        public_keys,
+        ciphertexts,
+        shared_secrets,
+        psk,
+        output.len(),
+        PkHash::Sha3,
+    )?;
+    let result = crate::kdf::hkdf::hkdf_sha3_512(&ikm, Some(&salt), COMBINER_V2_INFO, output);
+    ikm.zeroize();
+    salt.zeroize();
+    result
+}
 
-    let push_len = |buf: &mut Vec<u8>, len: usize| -> Result<()> {
-        let len_u32 = u32::try_from(len)
-            .map_err(|_| CryptoError::InvalidParameter("combiner input exceeds u32".to_string()))?;
-        buf.extend_from_slice(&len_u32.to_be_bytes());
-        Ok(())
-    };
+/// BLAKE3 variant of the v2 combiner (experimental, Suite `0x0005`).
+///
+/// Identical input layout and binding structure to [`combine_shared_secrets_v2`],
+/// but derives via `HKDF-BLAKE3` and binds `BLAKE3(pk_i)` instead of
+/// `SHA3-256(pk_i)`. Deliberate trade-offs versus the SHA-3 v2 combiner:
+///
+/// - the PRK margin drops from 512 to 256 bits (still far above the suite's
+///   128-bit target);
+/// - BLAKE3 is not a FIPS-202 primitive — a documented non-NIST deviation in
+///   the tradition of this crate's standards posture;
+/// - the funnel remains a *single* hash construction either way — see
+///   [`combine_shared_secrets_v2_dual`] for the variant that removes that
+///   single point.
+///
+/// Maximum output is 8160 bytes (255 × BLAKE3 output), not the SHA-3-512
+/// variant's 16320.
+/// Dual-KDF combiner (experimental, Suite `0x0006`).
+///
+/// The v2 combiner is the single funnel where every component KEM family's
+/// security converges on one hash construction. This variant removes that
+/// single point: two fully independent derivation channels —
+///
+/// - `K1 = HKDF-SHA3-512(IKM, salt_with_SHA3-256(pk))`
+/// - `K2 = HKDF-BLAKE3(IKM, salt_with_BLAKE3(pk))`
+///
+/// each with its own domain label and its own public-key binding hash, are
+/// XOR-combined: `K = K1 ⊕ K2`. An attacker must then break *both* hash
+/// constructions as PRFs to distinguish the session key — the funnel itself
+/// becomes hybrid, consistent with the multi-family doctrine of the suites it
+/// serves. Cost: one extra HKDF expansion per encapsulation/decapsulation.
+///
+/// Maximum output is 8160 bytes (the BLAKE3 channel is the binding
+/// constraint).
+pub fn combine_shared_secrets_v2_dual(
+    suite_id: u16,
+    transcript_context: &[u8],
+    public_keys: &[&[u8]],
+    ciphertexts: &[&[u8]],
+    shared_secrets: &[&[u8]],
+    psk: Option<&[u8]>,
+    output: &mut [u8],
+) -> Result<()> {
+    if output.is_empty() || output.len() > MAX_OUTPUT_V2_BLAKE3 {
+        return Err(CryptoError::InvalidParameter(format!(
+            "hybrid KEM combiner v2-dual: invalid output length {} (must be 1..={MAX_OUTPUT_V2_BLAKE3})",
+            output.len()
+        )));
+    }
+    validate_secrets(shared_secrets)?;
 
+    let mut salt_sha3 = build_v2_salt(
+        suite_id,
+        transcript_context,
+        public_keys,
+        ciphertexts,
+        output.len(),
+        PkHash::Sha3,
+    )?;
+    let mut salt_blake3 = build_v2_salt(
+        suite_id,
+        transcript_context,
+        public_keys,
+        ciphertexts,
+        output.len(),
+        PkHash::Blake3,
+    )?;
+    let mut ikm = build_v2_ikm(shared_secrets, psk)?;
+
+    let mut k1 = vec![0u8; output.len()];
+    let r1 = crate::kdf::hkdf::hkdf_sha3_512(
+        &ikm,
+        Some(&salt_sha3),
+        COMBINER_V2_DUAL_SHA3_INFO,
+        &mut k1,
+    );
+    let mut k2 = vec![0u8; output.len()];
+    let r2 = crate::kdf::hkdf::hkdf_blake3(
+        &ikm,
+        Some(&salt_blake3),
+        COMBINER_V2_DUAL_BLAKE3_INFO,
+        &mut k2,
+    );
+
+    salt_sha3.zeroize();
+    salt_blake3.zeroize();
+    ikm.zeroize();
+
+    let result = r1.and(r2);
+    if result.is_ok() {
+        for i in 0..output.len() {
+            output[i] = k1[i] ^ k2[i];
+        }
+    }
+    k1.zeroize();
+    k2.zeroize();
+    result
+}
+
+/// Public-key hash primitive selection for the v2-family combiner salts.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PkHash {
+    Sha3,
+    Blake3,
+}
+
+fn validate_secrets(shared_secrets: &[&[u8]]) -> Result<()> {
+    if shared_secrets.is_empty() {
+        return Err(CryptoError::InvalidParameter(
+            "hybrid KEM combiner v2: no component shared secrets".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+fn push_len_prefixed(buf: &mut Vec<u8>, len: usize) -> Result<()> {
+    let len_u32 = u32::try_from(len)
+        .map_err(|_| CryptoError::InvalidParameter("combiner input exceeds u32".to_string()))?;
+    buf.extend_from_slice(&len_u32.to_be_bytes());
+    Ok(())
+}
+
+/// Salt construction for the v2-family combiners: binds suite id, output
+/// length, transcript context, hashed recipient public keys, and ciphertexts.
+/// The only parameterized difference is the hash applied to each public key.
+fn build_v2_salt(
+    suite_id: u16,
+    transcript_context: &[u8],
+    public_keys: &[&[u8]],
+    ciphertexts: &[&[u8]],
+    output_len: usize,
+    pk_hash_kind: PkHash,
+) -> Result<Vec<u8>> {
     let mut salt = Vec::with_capacity(
         16 + transcript_context.len() + 32 * public_keys.len() + 64 * ciphertexts.len(),
     );
     salt.extend_from_slice(&suite_id.to_be_bytes());
-    push_len(&mut salt, output.len())?;
-    push_len(&mut salt, transcript_context.len())?;
+    push_len_prefixed(&mut salt, output_len)?;
+    push_len_prefixed(&mut salt, transcript_context.len())?;
     salt.extend_from_slice(transcript_context);
 
-    push_len(&mut salt, public_keys.len())?;
+    push_len_prefixed(&mut salt, public_keys.len())?;
     for pk in public_keys {
-        let pk_hash = crate::internal::sha3::Sha3_256::digest(pk);
+        let pk_hash: [u8; 32] = match pk_hash_kind {
+            PkHash::Sha3 => crate::internal::sha3::Sha3_256::digest(pk),
+            PkHash::Blake3 => *blake3::hash(pk).as_bytes(),
+        };
         salt.extend_from_slice(&pk_hash);
     }
 
-    push_len(&mut salt, ciphertexts.len())?;
+    push_len_prefixed(&mut salt, ciphertexts.len())?;
     for ct in ciphertexts {
-        push_len(&mut salt, ct.len())?;
+        push_len_prefixed(&mut salt, ct.len())?;
         salt.extend_from_slice(ct);
     }
+    Ok(salt)
+}
 
+/// IKM construction for the v2-family combiners: length-prefixed component
+/// shared secrets with an explicit PSK-presence discriminant.
+fn build_v2_ikm(shared_secrets: &[&[u8]], psk: Option<&[u8]>) -> Result<Vec<u8>> {
     let mut ikm = Vec::with_capacity(64 * shared_secrets.len() + psk.map_or(1, |p| 5 + p.len()));
-    push_len(&mut ikm, shared_secrets.len())?;
+    push_len_prefixed(&mut ikm, shared_secrets.len())?;
     for ss in shared_secrets {
-        push_len(&mut ikm, ss.len())?;
+        push_len_prefixed(&mut ikm, ss.len())?;
         ikm.extend_from_slice(ss);
     }
     match psk {
         Some(p) => {
             ikm.push(0x01);
-            push_len(&mut ikm, p.len())?;
+            push_len_prefixed(&mut ikm, p.len())?;
             ikm.extend_from_slice(p);
         }
         None => ikm.push(0x00),
     }
+    Ok(ikm)
+}
 
-    let result = crate::kdf::hkdf::hkdf_sha3_512(&ikm, Some(&salt), COMBINER_V2_INFO, output);
-    ikm.zeroize();
-    salt.zeroize();
-    result
+/// Shared input construction for the v2-family combiners.
+///
+/// Produces `(salt, ikm)` with the exact layout documented on
+/// [`combine_shared_secrets_v2`]; the only parameterized difference is the
+/// hash applied to each recipient public key in the salt.
+fn build_v2_inputs(
+    suite_id: u16,
+    transcript_context: &[u8],
+    public_keys: &[&[u8]],
+    ciphertexts: &[&[u8]],
+    shared_secrets: &[&[u8]],
+    psk: Option<&[u8]>,
+    output_len: usize,
+    pk_hash_kind: PkHash,
+) -> Result<(Vec<u8>, Vec<u8>)> {
+    validate_secrets(shared_secrets)?;
+    let salt = build_v2_salt(
+        suite_id,
+        transcript_context,
+        public_keys,
+        ciphertexts,
+        output_len,
+        pk_hash_kind,
+    )?;
+    let ikm = build_v2_ikm(shared_secrets, psk)?;
+    Ok((salt, ikm))
 }
 
 /// Derive a 32-byte key-confirmation MAC tag binding `session_key` and
@@ -809,32 +1001,14 @@ impl X25519NtruHqcKem {
         psk: Option<&[u8]>,
         rng: &mut R,
     ) -> Result<(X25519NtruHqcCiphertext, [u8; 32])> {
-        let (x_ct, mut ss_x) = x25519_encaps(&pk.x25519, rng)?;
-        let (ntru_ct, mut ss_n) = ntru::NtruPrime::encapsulate(&pk.ntru, rng);
-
-        let hqc_ek = hqc::Hqc128EncapsulationKey::from_bytes(&pk.hqc)?;
-        let (hqc_ct, mut ss_h) = hqc::Hqc128Kem::encapsulate(&hqc_ek, rng)?;
-
-        let ct = X25519NtruHqcCiphertext {
-            x25519: x_ct,
-            ntru: ntru_ct,
-            hqc: hqc_ct.as_bytes(),
-        };
-        let mut key = [0u8; 32];
-        let res = combine_shared_secrets_v2(
+        hqc_suite_encapsulate_with_psk(
             SUITE_X25519_SNTRUP761_HQC128,
+            HqcCombiner::Sha3V2,
+            pk,
             transcript_context,
-            &[&pk.x25519, &pk.ntru, &pk.hqc],
-            &[&ct.x25519, &ct.ntru, &ct.hqc],
-            &[&ss_x, &ss_n, &ss_h],
             psk,
-            &mut key,
-        );
-        ss_x.zeroize();
-        ss_n.zeroize();
-        ss_h.zeroize();
-        res?;
-        Ok((ct, key))
+            rng,
+        )
     }
 
     /// Decapsulate a ciphertext with empty transcript context and no PSK.
@@ -853,36 +1027,214 @@ impl X25519NtruHqcKem {
         transcript_context: &[u8],
         psk: Option<&[u8]>,
     ) -> Result<[u8; 32]> {
-        let x_pk = X25519KeyPair::from_secret_key(&sk.x25519)?
-            .public_key()
-            .as_bytes()
-            .to_owned();
-        let ntru_pk = ntru::NtruPrime::public_key(&sk.ntru);
-        let hqc_dk = hqc::Hqc128DecapsulationKey::from_seed(&sk.hqc);
-        let hqc_pk = hqc_dk.encapsulation_key().as_bytes();
-
-        let mut ss_x = x25519_decaps(&sk.x25519, &ct.x25519)?;
-        let mut ss_n = ntru::NtruPrime::decapsulate(&ct.ntru, &sk.ntru)?;
-        let hqc_ct = hqc::Hqc128Ciphertext::from_bytes(&ct.hqc)?;
-        let mut ss_h = hqc::Hqc128Kem::decapsulate(&hqc_dk, &hqc_ct);
-
-        let mut key = [0u8; 32];
-        let res = combine_shared_secrets_v2(
+        hqc_suite_decapsulate_with_psk(
             SUITE_X25519_SNTRUP761_HQC128,
+            HqcCombiner::Sha3V2,
+            sk,
+            ct,
             transcript_context,
-            &[&x_pk, &ntru_pk, &hqc_pk],
-            &[&ct.x25519, &ct.ntru, &ct.hqc],
-            &[&ss_x, &ss_n, &ss_h],
             psk,
-            &mut key,
-        );
-        ss_x.zeroize();
-        ss_n.zeroize();
-        ss_h.zeroize();
-        res?;
-        Ok(key)
+        )
     }
 }
+
+// ──────────────────────────────────────────────────────────────────────
+// Experimental combiner-variant suites (0x0005 / 0x0006)
+//
+// Same KEM legs and identical wire formats as Suite 0x0004 — only the final
+// combiner differs. These exist to compare the combiner variants empirically
+// before any adoption decision; they are experimental and are NOT the
+// recommended production posture.
+// ──────────────────────────────────────────────────────────────────────
+
+/// Combiner selection for the HQC-suite family.
+#[cfg(feature = "hqc")]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum HqcCombiner {
+    Sha3V2,
+    Dual,
+}
+
+#[cfg(feature = "hqc")]
+impl HqcCombiner {
+    fn combine(
+        self,
+        suite_id: u16,
+        transcript_context: &[u8],
+        public_keys: &[&[u8]],
+        ciphertexts: &[&[u8]],
+        shared_secrets: &[&[u8]],
+        psk: Option<&[u8]>,
+        output: &mut [u8],
+    ) -> Result<()> {
+        match self {
+            HqcCombiner::Sha3V2 => combine_shared_secrets_v2(
+                suite_id,
+                transcript_context,
+                public_keys,
+                ciphertexts,
+                shared_secrets,
+                psk,
+                output,
+            ),
+            HqcCombiner::Dual => combine_shared_secrets_v2_dual(
+                suite_id,
+                transcript_context,
+                public_keys,
+                ciphertexts,
+                shared_secrets,
+                psk,
+                output,
+            ),
+        }
+    }
+}
+
+/// Shared encapsulation logic for the HQC-suite family. Identical legs and
+/// wire format across suites; only `combiner` and the bound `suite_id` differ.
+#[cfg(feature = "hqc")]
+fn hqc_suite_encapsulate_with_psk<R: RngCore + CryptoRng>(
+    suite_id: u16,
+    combiner: HqcCombiner,
+    pk: &X25519NtruHqcPublicKey,
+    transcript_context: &[u8],
+    psk: Option<&[u8]>,
+    rng: &mut R,
+) -> Result<(X25519NtruHqcCiphertext, [u8; 32])> {
+    let (x_ct, mut ss_x) = x25519_encaps(&pk.x25519, rng)?;
+    let (ntru_ct, mut ss_n) = ntru::NtruPrime::encapsulate(&pk.ntru, rng);
+
+    let hqc_ek = hqc::Hqc128EncapsulationKey::from_bytes(&pk.hqc)?;
+    let (hqc_ct, mut ss_h) = hqc::Hqc128Kem::encapsulate(&hqc_ek, rng)?;
+
+    let ct = X25519NtruHqcCiphertext {
+        x25519: x_ct,
+        ntru: ntru_ct,
+        hqc: hqc_ct.as_bytes(),
+    };
+    let mut key = [0u8; 32];
+    let res = combiner.combine(
+        suite_id,
+        transcript_context,
+        &[&pk.x25519, &pk.ntru, &pk.hqc],
+        &[&ct.x25519, &ct.ntru, &ct.hqc],
+        &[&ss_x, &ss_n, &ss_h],
+        psk,
+        &mut key,
+    );
+    ss_x.zeroize();
+    ss_n.zeroize();
+    ss_h.zeroize();
+    res?;
+    Ok((ct, key))
+}
+
+/// Shared decapsulation logic for the HQC-suite family.
+#[cfg(feature = "hqc")]
+fn hqc_suite_decapsulate_with_psk(
+    suite_id: u16,
+    combiner: HqcCombiner,
+    sk: &X25519NtruHqcSecretKey,
+    ct: &X25519NtruHqcCiphertext,
+    transcript_context: &[u8],
+    psk: Option<&[u8]>,
+) -> Result<[u8; 32]> {
+    let x_pk = X25519KeyPair::from_secret_key(&sk.x25519)?
+        .public_key()
+        .as_bytes()
+        .to_owned();
+    let ntru_pk = ntru::NtruPrime::public_key(&sk.ntru);
+    let hqc_dk = hqc::Hqc128DecapsulationKey::from_seed(&sk.hqc);
+    let hqc_pk = hqc_dk.encapsulation_key().as_bytes();
+
+    let mut ss_x = x25519_decaps(&sk.x25519, &ct.x25519)?;
+    let mut ss_n = ntru::NtruPrime::decapsulate(&ct.ntru, &sk.ntru)?;
+    let hqc_ct = hqc::Hqc128Ciphertext::from_bytes(&ct.hqc)?;
+    let mut ss_h = hqc::Hqc128Kem::decapsulate(&hqc_dk, &hqc_ct);
+
+    let mut key = [0u8; 32];
+    let res = combiner.combine(
+        suite_id,
+        transcript_context,
+        &[&x_pk, &ntru_pk, &hqc_pk],
+        &[&ct.x25519, &ct.ntru, &ct.hqc],
+        &[&ss_x, &ss_n, &ss_h],
+        psk,
+        &mut key,
+    );
+    ss_x.zeroize();
+    ss_n.zeroize();
+    ss_h.zeroize();
+    res?;
+    Ok(key)
+}
+
+macro_rules! hqc_variant_kem {
+    ($name:ident, $suite:expr, $combiner:expr, $doc:expr) => {
+        #[doc = $doc]
+        #[cfg(feature = "hqc")]
+        #[derive(Debug)]
+        pub struct $name;
+
+        #[cfg(feature = "hqc")]
+        impl $name {
+            /// Generate a key pair from OS entropy.
+            pub fn generate_keypair() -> Result<(X25519NtruHqcPublicKey, X25519NtruHqcSecretKey)> {
+                X25519NtruHqcKem::generate_keypair()
+            }
+
+            /// Deterministically derive a key pair from a 32-byte seed.
+            pub fn generate_keypair_from_seed(
+                seed: &[u8; 32],
+            ) -> Result<(X25519NtruHqcPublicKey, X25519NtruHqcSecretKey)> {
+                X25519NtruHqcKem::generate_keypair_from_seed(seed)
+            }
+
+            /// Encapsulate with empty transcript context and no PSK.
+            pub fn encapsulate<R: RngCore + CryptoRng>(
+                pk: &X25519NtruHqcPublicKey,
+                rng: &mut R,
+            ) -> Result<(X25519NtruHqcCiphertext, [u8; 32])> {
+                Self::encapsulate_with_psk(pk, b"", None, rng)
+            }
+
+            /// Encapsulate binding `transcript_context` and optional `psk`.
+            pub fn encapsulate_with_psk<R: RngCore + CryptoRng>(
+                pk: &X25519NtruHqcPublicKey,
+                transcript_context: &[u8],
+                psk: Option<&[u8]>,
+                rng: &mut R,
+            ) -> Result<(X25519NtruHqcCiphertext, [u8; 32])> {
+                hqc_suite_encapsulate_with_psk($suite, $combiner, pk, transcript_context, psk, rng)
+            }
+
+            /// Decapsulate with empty transcript context and no PSK.
+            pub fn decapsulate(
+                sk: &X25519NtruHqcSecretKey,
+                ct: &X25519NtruHqcCiphertext,
+            ) -> Result<[u8; 32]> {
+                Self::decapsulate_with_psk(sk, ct, b"", None)
+            }
+
+            /// Decapsulate binding `transcript_context` and optional `psk`.
+            pub fn decapsulate_with_psk(
+                sk: &X25519NtruHqcSecretKey,
+                ct: &X25519NtruHqcCiphertext,
+                transcript_context: &[u8],
+                psk: Option<&[u8]>,
+            ) -> Result<[u8; 32]> {
+                hqc_suite_decapsulate_with_psk($suite, $combiner, sk, ct, transcript_context, psk)
+            }
+        }
+    };
+}
+
+hqc_variant_kem!(
+    X25519NtruHqcDualKem,
+    SUITE_X25519_SNTRUP761_HQC128_DUAL,
+    HqcCombiner::Dual,
+    "`X25519 + sntrup761 + HQC-128` hybrid KEM with the dual-KDF combiner (suite `0x0006`, experimental)."
+);
 
 // ──────────────────────────────────────────────────────────────────────
 // Tests
@@ -1177,6 +1529,180 @@ mod tests {
         assert_ne!(
             X25519NtruHqcKem::decapsulate_with_psk(&sk, &ct, tx, Some(psk)).unwrap(),
             k_send
+        );
+    }
+
+    // ── Experimental combiner-variant suites (0x0005 / 0x0006) ─────────────
+
+    macro_rules! hqc_variant_tests {
+        ($kem:ty, $name:ident) => {
+            #[cfg(feature = "hqc")]
+            #[test]
+            fn $name() {
+                let seed = [0xC3u8; 32];
+                let (pk, sk) = <$kem>::generate_keypair_from_seed(&seed).unwrap();
+                let (pk2, _) = <$kem>::generate_keypair_from_seed(&seed).unwrap();
+                assert_eq!(pk, pk2);
+
+                let tx = b"vallum-experimental-suite-transcript";
+                let psk = b"team-preshared-secret";
+                let (mut ct, k_send) =
+                    <$kem>::encapsulate_with_psk(&pk, tx, Some(psk), &mut rng(9)).unwrap();
+                let k_recv = <$kem>::decapsulate_with_psk(&sk, &ct, tx, Some(psk)).unwrap();
+                assert_eq!(k_send, k_recv);
+                assert_ne!(k_send, [0u8; 32]);
+
+                assert_ne!(
+                    <$kem>::decapsulate_with_psk(&sk, &ct, b"wrong-tx", Some(psk)).unwrap(),
+                    k_send
+                );
+                assert_ne!(
+                    <$kem>::decapsulate_with_psk(&sk, &ct, tx, Some(b"wrong-psk")).unwrap(),
+                    k_send
+                );
+                assert_ne!(
+                    <$kem>::decapsulate_with_psk(&sk, &ct, tx, None).unwrap(),
+                    k_send
+                );
+
+                ct.x25519[0] ^= 1;
+                assert_ne!(
+                    <$kem>::decapsulate_with_psk(&sk, &ct, tx, Some(psk)).unwrap(),
+                    k_send
+                );
+                ct.x25519[0] ^= 1;
+                ct.ntru[0] ^= 1;
+                assert_ne!(
+                    <$kem>::decapsulate_with_psk(&sk, &ct, tx, Some(psk)).unwrap(),
+                    k_send
+                );
+                ct.ntru[0] ^= 1;
+                ct.hqc[0] ^= 1;
+                assert_ne!(
+                    <$kem>::decapsulate_with_psk(&sk, &ct, tx, Some(psk)).unwrap(),
+                    k_send
+                );
+            }
+        };
+    }
+
+    hqc_variant_tests!(
+        X25519NtruHqcDualKem,
+        suite_0006_roundtrip_psk_and_all_legs_required
+    );
+
+    #[cfg(feature = "hqc")]
+    #[test]
+    fn experimental_suites_share_wire_but_derive_distinct_keys() {
+        // Identical seed, keys, transcript, and deterministic encapsulation rng:
+        // the ciphertext legs must be byte-identical across both suites
+        // (same wire format), while the derived session keys must all differ —
+        // the suite id and combiner flavor are properly bound.
+        let seed = [0x5Au8; 32];
+        let (pk, sk) = X25519NtruHqcKem::generate_keypair_from_seed(&seed).unwrap();
+        let tx = b"same-transcript";
+
+        let (ct4, k4) = X25519NtruHqcKem::encapsulate(&pk, &mut rng(7)).unwrap();
+        let (ct6, k6) = X25519NtruHqcDualKem::encapsulate(&pk, &mut rng(7)).unwrap();
+
+        assert_eq!(ct4, ct6);
+        assert_ne!(k4, k6);
+
+        // But decapsulation is coherent within each suite.
+        assert_eq!(X25519NtruHqcKem::decapsulate(&sk, &ct4).unwrap(), k4);
+        assert_eq!(X25519NtruHqcDualKem::decapsulate(&sk, &ct6).unwrap(), k6);
+
+        // Cross-suite decapsulation of the same wire bytes must NOT collide:
+        // the suite binding makes each combiner read the same ciphertext as a
+        // different key.
+        assert_ne!(X25519NtruHqcDualKem::decapsulate(&sk, &ct4).unwrap(), k4);
+        assert_ne!(X25519NtruHqcKem::decapsulate(&sk, &ct6).unwrap(), k6);
+
+        let _ = tx;
+    }
+
+    #[test]
+    fn combiner_v2_dual_binds_and_differs_from_both_channels() {
+        let mut dual = [0u8; 32];
+        combine_shared_secrets_v2_dual(
+            0x0006,
+            b"tx",
+            &[b"pk1"],
+            &[b"ct1"],
+            &[&[2u8; 32]],
+            Some(b"psk"),
+            &mut dual,
+        )
+        .unwrap();
+        assert_ne!(dual, [0u8; 32]);
+
+        // must differ from the single-channel SHA3 combiner on identical inputs
+        // (BLAKE3-channel dependence is pinned by the frozen vector below)
+        let mut sha3_only = [0u8; 32];
+        combine_shared_secrets_v2(
+            0x0006,
+            b"tx",
+            &[b"pk1"],
+            &[b"ct1"],
+            &[&[2u8; 32]],
+            Some(b"psk"),
+            &mut sha3_only,
+        )
+        .unwrap();
+        assert_ne!(dual, sha3_only);
+
+        // determinism
+        let mut dual2 = [0u8; 32];
+        combine_shared_secrets_v2_dual(
+            0x0006,
+            b"tx",
+            &[b"pk1"],
+            &[b"ct1"],
+            &[&[2u8; 32]],
+            Some(b"psk"),
+            &mut dual2,
+        )
+        .unwrap();
+        assert_eq!(dual, dual2);
+
+        // binding: suite, transcript, psk
+        for (suite, tx, psk) in [
+            (0x0005u16, b"tx" as &[u8], Some(b"psk" as &[u8])),
+            (0x0006, b"tx2", Some(b"psk")),
+            (0x0006, b"tx", None),
+        ] {
+            let mut other = [0u8; 32];
+            combine_shared_secrets_v2_dual(
+                suite,
+                tx,
+                &[b"pk1"],
+                &[b"ct1"],
+                &[&[2u8; 32]],
+                psk,
+                &mut other,
+            )
+            .unwrap();
+            assert_ne!(other, dual);
+        }
+    }
+
+    #[test]
+    fn combiner_v2_dual_frozen_vector() {
+        let mut out = [0u8; 32];
+        combine_shared_secrets_v2_dual(
+            0x0006,
+            b"vallum/test/context",
+            &[&[0x11u8; 32]],
+            &[&[0x33u8; 32]],
+            &[&[0x22u8; 32]],
+            None,
+            &mut out,
+        )
+        .unwrap();
+        let hex: String = out.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(
+            hex,
+            "b842e3e792fc800f4ee4964255fb497db87c83d4d8341eff30f287ce382ec3ba"
         );
     }
 }

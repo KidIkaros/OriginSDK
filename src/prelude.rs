@@ -48,15 +48,15 @@ pub use crate::kem::hybrid::{
     X25519NtruCiphertext, X25519NtruKem, X25519NtruPublicKey, X25519NtruSecretKey,
     SUITE_X25519_SNTRUP761,
 };
-#[cfg(feature = "ml-kem")]
-pub use crate::kem::hybrid::{
-    X25519NtruMlKemCiphertext, X25519NtruMlKemKem, X25519NtruMlKemPublicKey,
-    X25519NtruMlKemSecretKey, SUITE_X25519_MLKEM768, SUITE_X25519_SNTRUP761_MLKEM768,
-};
 #[cfg(feature = "hqc")]
 pub use crate::kem::hybrid::{
     X25519NtruHqcCiphertext, X25519NtruHqcKem, X25519NtruHqcPublicKey, X25519NtruHqcSecretKey,
     SUITE_X25519_SNTRUP761_HQC128,
+};
+#[cfg(feature = "ml-kem")]
+pub use crate::kem::hybrid::{
+    X25519NtruMlKemCiphertext, X25519NtruMlKemKem, X25519NtruMlKemPublicKey,
+    X25519NtruMlKemSecretKey, SUITE_X25519_MLKEM768, SUITE_X25519_SNTRUP761_MLKEM768,
 };
 
 // ── KDF ──

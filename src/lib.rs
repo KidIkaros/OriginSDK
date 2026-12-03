@@ -398,9 +398,10 @@ pub use signing::hybrid::{Ed25519Signature, Ed25519SigningKey, Ed25519VerifyingK
 // SLH-DSA direct access (feature-gated)
 #[cfg(feature = "slh-dsa")]
 pub use pqc::slhdsa::{
-    sign as slhdsa_sign, sign_128s as slhdsa_128s_sign, sign_128s_hedged as slhdsa_128s_sign_hedged,
-    sign_hedged as slhdsa_sign_hedged, verify as slhdsa_verify, verify_128s as slhdsa_128s_verify,
-    SlhDsa128sPrivateKey, SlhDsa128sPublicKey, SlhDsaPrivateKey, SlhDsaPublicKey,
+    sign as slhdsa_sign, sign_128s as slhdsa_128s_sign,
+    sign_128s_hedged as slhdsa_128s_sign_hedged, sign_hedged as slhdsa_sign_hedged,
+    verify as slhdsa_verify, verify_128s as slhdsa_128s_verify, SlhDsa128sPrivateKey,
+    SlhDsa128sPublicKey, SlhDsaPrivateKey, SlhDsaPublicKey,
 };
 
 // ML-DSA direct access (feature-gated)

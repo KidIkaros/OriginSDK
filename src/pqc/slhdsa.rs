@@ -389,9 +389,8 @@ pub fn verify_128s(
         CryptoError::InvalidKey(format!("Invalid SLH-DSA-128s public key: {:?}", e))
     })?;
 
-    let sig = slh_dsa::Signature::<Shake128s>::try_from(signature).map_err(|e| {
-        CryptoError::InvalidKey(format!("Invalid SLH-DSA-128s signature: {:?}", e))
-    })?;
+    let sig = slh_dsa::Signature::<Shake128s>::try_from(signature)
+        .map_err(|e| CryptoError::InvalidKey(format!("Invalid SLH-DSA-128s signature: {:?}", e)))?;
 
     vk.verify(message, &sig)
         .map_err(|_| CryptoError::AuthenticationFailed)

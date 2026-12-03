@@ -42,6 +42,12 @@ jobs:
       - run: cargo test --test ct_confirm_static
         timeout-minutes: 5
       - run: cargo test --test falcon_kat
+      # SLH-DSA signing tests are integration tests by design: keygen/signing
+      # is intrinsically expensive and coverage-instrumentation makes it
+      # infeasible (see tests/slhdsa_signing.rs header). They run here in the
+      # uninstrumented test profile, where the whole file costs seconds.
+      - run: cargo test --test slhdsa_signing --features slh-dsa
+        timeout-minutes: 10
       - run: cargo test --test format_golden_vectors
       - run: cargo test --test hybrid_rigorous -- --test-threads=2
       - run: cargo test --test recovery_phrase_v2
@@ -177,13 +183,14 @@ jobs:
           crate: cargo-tarpaulin
           version: "0.37"
       - name: Run coverage with gate
-        # --timeout is tarpaulin's hang detector: it kills the run after N
-        # seconds of total harness silence, not per-test. SLH-DSA-SHAKE-128s
-        # signing is intrinsically expensive and llvm instrumentation
-        # multiplies it (~100s+ per sign on 4-core runners), so the slowest
-        # legitimately-finishing tests can keep the harness silent well past
-        # 300s even though work is progressing. 900s of total silence still
-        # indicates a genuine hang. The 77% gate itself is unchanged.
+        # --timeout bounds the instrumented test run's wall clock (observed in
+        # CI: kill at exactly spawn+timeout even while tests were still
+        # progressing). The SLH-DSA signing tests are no longer in this
+        # instrumented run — they moved to tests/slhdsa_signing.rs because
+        # llvm coverage instrumentation of their monomorphized SHAKE hot loops
+        # is prohibitively slow on 4-core runners — so the suite completes in
+        # minutes. 900s is ample headroom plus genuine-hang detection; the 77%
+        # gate itself is unchanged.
         run: |
           cargo tarpaulin --lib \
             --features slh-dsa,ml-dsa,pqc-simd,test-utils \

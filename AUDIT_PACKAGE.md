@@ -12,14 +12,12 @@ To make independent review immediately fundable and unblock production claims ac
 
 - **Phase 1 — Narrow Commercial Core:** `signing::hybrid`, `kem::hybrid` combiners (`combine_shared_secrets`, `combine_shared_secrets_v2`, `derive_confirmation_tag`, `Suite 0x0004` over `X25519 + HQC-128` + `sntrup761`), and downstream Layer 1 kernel crates (`origin-policy`, `origin-envelope` `OENV` v1, `origin-identity` core) running over externally maintained Tier-A crates (`ed25519-dalek`, `x25519-dalek`, `falcon-rs`, `slh-dsa`, `ml-kem`, `hqc-kem`, `chacha20-blake3`, `argon2`, `sha3`, `blake3`).
 
-> **Experimental disclosure (2026-12):** Suite `0x0006` — a dual-KDF combiner
-> variant of `0x0004` (HKDF-SHA3-512 ∥ HKDF-BLAKE3, XOR-combined) — exists on
-> `main` behind the `hqc` feature, marked experimental with unstable semantics.
-> It is **not** the recommended posture, is not adopted by any downstream
-> product, and is **out of audit scope** unless the operator adopts it
-> pre-freeze — in which case it joins Phase 1 as ~60 additional lines of
-> combiner surface. Suite id `0x0005` is retired (evaluated and rejected
-> pre-publication; never shipped in a release).
+> **Adopted posture (2026-12):** Suite `0x0006` — a dual-KDF combiner
+> variant of `0x0004` (HKDF-SHA3-512 ∥ HKDF-BLAKE3, XOR-combined) — is the
+> preferred posture, with committed wire semantics pinned by frozen vectors.
+> It is **in Phase 1 audit scope** as ~60 additional lines of combiner surface.
+> Suite `0x0004` remains published as the SHA-3-only posture. Suite id `0x0005`
+> is retired (evaluated and rejected pre-publication; never shipped in a release).
 - **Phase 2 — Custom Primitives & Sovereignty Extensions:** `sntrup761` (+ AVX2), `Ed41417`, native ChaCha20/Poly1305, `ChaCha20-DRBG`, `ORGB` v2 persistence details, Reed-Solomon sharding, and `compressed`.
 
 ### 1.1 Custom cryptographic implementations (highest priority)

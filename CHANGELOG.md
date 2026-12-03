@@ -2,6 +2,13 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
+## [0.10.1] — 2026-12-04
+
+### Documentation
+- Audit package and outreach checklist updated for the operator-ratified
+  `0x0006` adoption: the suite is the preferred posture and explicitly in
+  Phase 1 audit scope. No cryptographic code changed since 0.10.0.
+
 ## [0.10.0] — 2026-12-04
 
 ### Added

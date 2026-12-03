@@ -93,9 +93,8 @@ Regards,
 
 ## 4. Before sending — operator checklist
 
-- [ ] Confirm scope: does 0x0006 go into Phase 1 or stay excluded? (The
-      draft above treats it as a priced option — recommended: it preserves
-      the posture decision rather than preempting it.)
+- [x] Confirm scope: 0x0006 goes into Phase 1. Operator adopted it as the
+      preferred posture on 2026-12-04; the dual-KDF combiner surface is in scope.
 - [ ] Decide the brand-value question: boutique vs big-name stamp.
 - [ ] Attach `AUDIT_PACKAGE.md` + repo access arrangement (private repo —
       NDA or read-only mirror; decide before first contact).

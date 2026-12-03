@@ -47,13 +47,14 @@
 //! | `0x0002` | X25519 + ML-KEM-768 | `ml-kem` |
 //! | `0x0003` | X25519 + sntrup761 + ML-KEM-768 | `ml-kem` |
 //! | `0x0004` | X25519 + sntrup761 + HQC-128 | `hqc` |
-//! | `0x0005` | X25519 + sntrup761 + HQC-128, BLAKE3 combiner (**experimental**) | `hqc` |
 //! | `0x0006` | X25519 + sntrup761 + HQC-128, dual-KDF combiner (**experimental**) | `hqc` |
 //!
-//! Suites `0x0005`/`0x0006` share the exact wire formats of `0x0004`; only the
-//! final combiner differs. They exist for an empirical combiner comparison
-//! pending an adoption decision — they are not the recommended posture, and
-//! their semantics must not be treated as stable.
+//! Suite `0x0006` shares the exact wire formats of `0x0004`; only the final
+//! combiner differs. It is not the recommended posture yet, and its semantics
+//! must not be treated as stable. Id `0x0005` is retired: it belonged to the
+//! BLAKE3-only variant, evaluated in the combiner experiment and rejected
+//! pre-publication (strictly dominated — it relocates the single hash funnel
+//! rather than removing it).
 //!
 //! The suite id is a *label*; it is fed into the combiner's `context` so two
 //! suites can never derive the same key from the same secrets.
@@ -85,12 +86,14 @@ pub const SUITE_X25519_SNTRUP761_MLKEM768: u16 = 0x0003;
 /// Suite id: `X25519 + sntrup761 + HQC-128` (non-cyclotomic, non-lattice PQ diversity).
 #[cfg(feature = "hqc")]
 pub const SUITE_X25519_SNTRUP761_HQC128: u16 = 0x0004;
-/// Suite id: `X25519 + sntrup761 + HQC-128` with the BLAKE3 combiner
-/// (experimental — see [`combine_shared_secrets_v2_blake3`]).
-#[cfg(feature = "hqc")]
-pub const SUITE_X25519_SNTRUP761_HQC128_BLAKE3: u16 = 0x0005;
 /// Suite id: `X25519 + sntrup761 + HQC-128` with the dual-KDF combiner
 /// (experimental — see [`combine_shared_secrets_v2_dual`]).
+///
+/// Note: id `0x0005` is retired — it was assigned to the BLAKE3-only combiner
+/// variant evaluated in the combiner experiment and rejected pre-publication
+/// (strictly dominated: relocates the single hash point instead of removing
+/// it, and trades scrutiny depth without buying diversity). The id will not
+/// be reused.
 #[cfg(feature = "hqc")]
 pub const SUITE_X25519_SNTRUP761_HQC128_DUAL: u16 = 0x0006;
 
@@ -98,8 +101,6 @@ pub const SUITE_X25519_SNTRUP761_HQC128_DUAL: u16 = 0x0006;
 const COMBINER_INFO: &[u8] = b"origin-crypto-sdk:kem:hybrid:v1";
 /// Fixed domain label for the transcript- and public-key-bound combiner (v2).
 const COMBINER_V2_INFO: &[u8] = b"origin-crypto-sdk:kem:hybrid:v2";
-/// Fixed domain label for the BLAKE3 combiner variant.
-const COMBINER_V2_BLAKE3_INFO: &[u8] = b"origin-crypto-sdk:kem:hybrid:v2-blake3";
 /// Domain label for the SHA-3 channel of the dual-KDF combiner.
 const COMBINER_V2_DUAL_SHA3_INFO: &[u8] = b"origin-crypto-sdk:kem:hybrid:v2-dual:sha3";
 /// Domain label for the BLAKE3 channel of the dual-KDF combiner.
@@ -246,37 +247,6 @@ pub fn combine_shared_secrets_v2(
 ///
 /// Maximum output is 8160 bytes (255 × BLAKE3 output), not the SHA-3-512
 /// variant's 16320.
-pub fn combine_shared_secrets_v2_blake3(
-    suite_id: u16,
-    transcript_context: &[u8],
-    public_keys: &[&[u8]],
-    ciphertexts: &[&[u8]],
-    shared_secrets: &[&[u8]],
-    psk: Option<&[u8]>,
-    output: &mut [u8],
-) -> Result<()> {
-    if output.is_empty() || output.len() > MAX_OUTPUT_V2_BLAKE3 {
-        return Err(CryptoError::InvalidParameter(format!(
-            "hybrid KEM combiner v2-blake3: invalid output length {} (must be 1..={MAX_OUTPUT_V2_BLAKE3})",
-            output.len()
-        )));
-    }
-    let (mut salt, mut ikm) = build_v2_inputs(
-        suite_id,
-        transcript_context,
-        public_keys,
-        ciphertexts,
-        shared_secrets,
-        psk,
-        output.len(),
-        PkHash::Blake3,
-    )?;
-    let result = crate::kdf::hkdf::hkdf_blake3(&ikm, Some(&salt), COMBINER_V2_BLAKE3_INFO, output);
-    ikm.zeroize();
-    salt.zeroize();
-    result
-}
-
 /// Dual-KDF combiner (experimental, Suite `0x0006`).
 ///
 /// The v2 combiner is the single funnel where every component KEM family's
@@ -1082,7 +1052,6 @@ impl X25519NtruHqcKem {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum HqcCombiner {
     Sha3V2,
-    Blake3,
     Dual,
 }
 
@@ -1100,15 +1069,6 @@ impl HqcCombiner {
     ) -> Result<()> {
         match self {
             HqcCombiner::Sha3V2 => combine_shared_secrets_v2(
-                suite_id,
-                transcript_context,
-                public_keys,
-                ciphertexts,
-                shared_secrets,
-                psk,
-                output,
-            ),
-            HqcCombiner::Blake3 => combine_shared_secrets_v2_blake3(
                 suite_id,
                 transcript_context,
                 public_keys,
@@ -1268,13 +1228,6 @@ macro_rules! hqc_variant_kem {
         }
     };
 }
-
-hqc_variant_kem!(
-    X25519NtruHqcBlake3Kem,
-    SUITE_X25519_SNTRUP761_HQC128_BLAKE3,
-    HqcCombiner::Blake3,
-    "`X25519 + sntrup761 + HQC-128` hybrid KEM with the BLAKE3 combiner (suite `0x0005`, experimental)."
-);
 
 hqc_variant_kem!(
     X25519NtruHqcDualKem,
@@ -1634,10 +1587,6 @@ mod tests {
     }
 
     hqc_variant_tests!(
-        X25519NtruHqcBlake3Kem,
-        suite_0005_roundtrip_psk_and_all_legs_required
-    );
-    hqc_variant_tests!(
         X25519NtruHqcDualKem,
         suite_0006_roundtrip_psk_and_all_legs_required
     );
@@ -1646,7 +1595,7 @@ mod tests {
     #[test]
     fn experimental_suites_share_wire_but_derive_distinct_keys() {
         // Identical seed, keys, transcript, and deterministic encapsulation rng:
-        // the ciphertext legs must be byte-identical across all three suites
+        // the ciphertext legs must be byte-identical across both suites
         // (same wire format), while the derived session keys must all differ —
         // the suite id and combiner flavor are properly bound.
         let seed = [0x5Au8; 32];
@@ -1654,113 +1603,22 @@ mod tests {
         let tx = b"same-transcript";
 
         let (ct4, k4) = X25519NtruHqcKem::encapsulate(&pk, &mut rng(7)).unwrap();
-        let (ct5, k5) = X25519NtruHqcBlake3Kem::encapsulate(&pk, &mut rng(7)).unwrap();
         let (ct6, k6) = X25519NtruHqcDualKem::encapsulate(&pk, &mut rng(7)).unwrap();
 
-        assert_eq!(ct4, ct5);
-        assert_eq!(ct5, ct6);
-        assert_ne!(k4, k5);
+        assert_eq!(ct4, ct6);
         assert_ne!(k4, k6);
-        assert_ne!(k5, k6);
 
         // But decapsulation is coherent within each suite.
         assert_eq!(X25519NtruHqcKem::decapsulate(&sk, &ct4).unwrap(), k4);
-        assert_eq!(X25519NtruHqcBlake3Kem::decapsulate(&sk, &ct5).unwrap(), k5);
         assert_eq!(X25519NtruHqcDualKem::decapsulate(&sk, &ct6).unwrap(), k6);
 
         // Cross-suite decapsulation of the same wire bytes must NOT collide:
         // the suite binding makes each combiner read the same ciphertext as a
         // different key.
-        assert_ne!(X25519NtruHqcBlake3Kem::decapsulate(&sk, &ct4).unwrap(), k4);
+        assert_ne!(X25519NtruHqcDualKem::decapsulate(&sk, &ct4).unwrap(), k4);
         assert_ne!(X25519NtruHqcKem::decapsulate(&sk, &ct6).unwrap(), k6);
 
         let _ = tx;
-    }
-
-    #[test]
-    fn combiner_v2_blake3_binds_suite_transcript_pk_ct_psk() {
-        let mut base32 = [0u8; 32];
-        combine_shared_secrets_v2_blake3(
-            0x0005,
-            b"tx",
-            &[b"pk1"],
-            &[b"ct1"],
-            &[&[2u8; 32]],
-            Some(b"psk"),
-            &mut base32,
-        )
-        .unwrap();
-        assert_ne!(base32, [0u8; 32]);
-
-        // suite separation
-        let mut other = [0u8; 32];
-        combine_shared_secrets_v2_blake3(
-            0x0004,
-            b"tx",
-            &[b"pk1"],
-            &[b"ct1"],
-            &[&[2u8; 32]],
-            Some(b"psk"),
-            &mut other,
-        )
-        .unwrap();
-        assert_ne!(other, base32);
-
-        // transcript separation
-        let mut other = [0u8; 32];
-        combine_shared_secrets_v2_blake3(
-            0x0005,
-            b"tx2",
-            &[b"pk1"],
-            &[b"ct1"],
-            &[&[2u8; 32]],
-            Some(b"psk"),
-            &mut other,
-        )
-        .unwrap();
-        assert_ne!(other, base32);
-
-        // pk binding separation
-        let mut other = [0u8; 32];
-        combine_shared_secrets_v2_blake3(
-            0x0005,
-            b"tx",
-            &[b"pk2"],
-            &[b"ct1"],
-            &[&[2u8; 32]],
-            Some(b"psk"),
-            &mut other,
-        )
-        .unwrap();
-        assert_ne!(other, base32);
-
-        // psk separation
-        let mut other = [0u8; 32];
-        combine_shared_secrets_v2_blake3(
-            0x0005,
-            b"tx",
-            &[b"pk1"],
-            &[b"ct1"],
-            &[&[2u8; 32]],
-            None,
-            &mut other,
-        )
-        .unwrap();
-        assert_ne!(other, base32);
-
-        // distinct from the SHA-3 combiner on identical inputs
-        let mut sha3_out = [0u8; 32];
-        combine_shared_secrets_v2(
-            0x0005,
-            b"tx",
-            &[b"pk1"],
-            &[b"ct1"],
-            &[&[2u8; 32]],
-            Some(b"psk"),
-            &mut sha3_out,
-        )
-        .unwrap();
-        assert_ne!(sha3_out, base32);
     }
 
     #[test]
@@ -1778,7 +1636,8 @@ mod tests {
         .unwrap();
         assert_ne!(dual, [0u8; 32]);
 
-        // must differ from either single-channel combiner on identical inputs
+        // must differ from the single-channel SHA3 combiner on identical inputs
+        // (BLAKE3-channel dependence is pinned by the frozen vector below)
         let mut sha3_only = [0u8; 32];
         combine_shared_secrets_v2(
             0x0006,
@@ -1790,19 +1649,7 @@ mod tests {
             &mut sha3_only,
         )
         .unwrap();
-        let mut blake3_only = [0u8; 32];
-        combine_shared_secrets_v2_blake3(
-            0x0006,
-            b"tx",
-            &[b"pk1"],
-            &[b"ct1"],
-            &[&[2u8; 32]],
-            Some(b"psk"),
-            &mut blake3_only,
-        )
-        .unwrap();
         assert_ne!(dual, sha3_only);
-        assert_ne!(dual, blake3_only);
 
         // determinism
         let mut dual2 = [0u8; 32];
@@ -1837,26 +1684,6 @@ mod tests {
             .unwrap();
             assert_ne!(other, dual);
         }
-    }
-
-    #[test]
-    fn combiner_v2_blake3_frozen_vector() {
-        let mut out = [0u8; 32];
-        combine_shared_secrets_v2_blake3(
-            0x0005,
-            b"vallum/test/context",
-            &[&[0x11u8; 32]],
-            &[&[0x33u8; 32]],
-            &[&[0x22u8; 32]],
-            None,
-            &mut out,
-        )
-        .unwrap();
-        let hex: String = out.iter().map(|b| format!("{b:02x}")).collect();
-        assert_eq!(
-            hex,
-            "a1807b59bcd6d5f95eb214d582aaf255ec511ef667d9ab198dd867b0633f39f3"
-        );
     }
 
     #[test]

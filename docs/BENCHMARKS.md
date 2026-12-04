@@ -1,6 +1,6 @@
 # Performance baseline — v0.7.1-rc.9
 
-Recorded `cargo bench --bench crypto_benchmarks --features slh-dsa,ml-dsa,pqc-simd,test-utils`
+Recorded `cargo bench --bench crypto_benchmarks --features slh-dsa,pqc-simd,test-utils`
 with `--measurement-time 3 --warm-up-time 1 --sample-size 30` (61 benchmarks).
 
 **Reference machine:** Intel Core i7-10750H @ 2.60 GHz (12 threads), x86_64,
@@ -21,9 +21,9 @@ hardware. Numbers below are Criterion's median estimate.
 | `falcon/falcon1024_keygen` | 47.5 ms | |
 | `falcon/falcon1024_sign` | 1.07 ms | |
 | `falcon/falcon1024_verify` | 147 µs | |
-| `ml-dsa/keygen` | 212 µs | external `ml-dsa` crate |
-| `ml-dsa/sign` | 683 µs | |
-| `ml-dsa/verify` | 136 µs | |
+| `ml-dsa/keygen` | 212 µs | pre-removal historical measurement (ML-DSA removed in 0.11.0) |
+| `ml-dsa/sign` | 683 µs | pre-removal historical |
+| `ml-dsa/verify` | 136 µs | pre-removal historical |
 | `slh-dsa/keygen` | 5.33 ms | external `slh-dsa` crate |
 | `slh-dsa/sign` | 126 ms | SPHINCS+ is signing-bound by design |
 | `slh-dsa/verify` | 7.63 ms | |

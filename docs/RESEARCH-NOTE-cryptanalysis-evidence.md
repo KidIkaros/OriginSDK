@@ -145,3 +145,49 @@ Cross-referencing the 2026 literature against the local corpus yields five concr
 3. **Double-signing & QROM signature hygiene:** Bernstein (June 2026, *Exploiting ML-DSA Bugs*) demonstrates 1s laptop key recovery from small ML-DSA bugs and proves classical + PQ double-signing yields strictly fewer breakable keys than solo PQ. `arXiv:2611.33666` (Nov 2026) proves Falcon's QROM reduction while showing tight margin pressures on `Falcon-512` (so archival policies standardize on `Falcon-1024`), and `arXiv:2504.00320` (*SHIFT SNARE*) motivates keeping `falcon-rs` only inside hybrids plus hedged `OptRand` on `SLH-DSA` (`128f` and compact `128s`).
 4. **Transcript- and public-key-bound combiner (`combine_shared_secrets_v2`):** Per `arXiv:2609.21273`, standalone hybrid combiners without negotiation-transcript binding downgrade with probability 1 in minimal handshakes; `combine_shared_secrets_v2` binds `suite_id`, `output.len()`, `transcript_context`, `SHA3-256(pk_i)`, `ct_i`, and optional `psk` via `HKDF-SHA3-512`, paired with `derive_confirmation_tag`.
 5. **512-bit ratchet state (`hkdf_sha3_512`):** Mitigates TMTO state-collapse attacks on symmetric key ratchets (*Hidden Stream Ciphers and TMTO Attacks on TLS 1.3, DTLS 1.3, QUIC, and Signal*) alongside explicit output-length separation.
+
+## 6. ML-DSA removal (0.11.0)
+
+ML-DSA (FIPS 204) was removed from this crate on 2026-12-04 — feature,
+dependency, wrapper module, and re-exports. `AlgorithmId` `0x0406` is
+retired and permanently reserved. This section records the decision because
+it inverts the institutionally safe default: FIPS 204 is the standardized
+"primary" post-quantum signature scheme, and keeping it would have cost
+nothing politically. The evidence ranked by independence:
+
+1. **Implementation fragility demonstrated, not hypothesized.** Bernstein,
+   *Exploiting ML-DSA Bugs* (June 2026, `cr.yp.to/papers/mldsa-20260601.pdf`):
+   small accidental implementation changes produce versions that pass typical
+   test suites, interoperate with authentic ML-DSA, and permit key recovery
+   in about one second on one laptop core. The indicted surface is the
+   implementation complexity the scheme imposes on every implementer — the
+   same failure class as the lattice-risks cluster in section 2, here proven
+   against the standardized scheme itself rather than hypothesized from
+   adjacent ones.
+2. **Zero consumption in the stack.** Vault identity is Ed25519 +
+   Falcon-1024 (+ SLH-DSA archival); no product path in any dependent crate
+   ever enabled the `ml-dsa` feature. The inventory was dead weight carrying
+   a live fragility surface — every additional primitive in the tree is
+   audit scope, supply-chain exposure, and misuse opportunity with no
+   compensating user.
+3. **The direction of lattice cryptanalysis.** The November 2026 results
+   (section 5 item 1) are asymptotic and concretely galactic — but they
+   moved confidence in structured lattices *downward*, and the scheme's own
+   ecosystem conceded the margins question from the other side (Kaiburr,
+   `eprint 2026/2730`, Lyubashevsky–Schwabe engineering higher-security
+   module-lattice parameters because rank increases alone hit
+   decryption-failure limits). A scheme earning nothing should not be held
+   through a declining confidence curve.
+
+What this decision is **not**:
+
+- Not a claim that ML-DSA is broken. No practical attack exists or is
+  claimed anywhere in the evidence above.
+- Not a verdict on lattice signatures generally — Falcon-1024 remains, as
+  the operational hybrid leg, on distinct evidence (compactness is
+  load-bearing where it is used; signatures carry no
+  harvest-now-decrypt-later exposure; never solo by construction).
+- Not a door closed forever. If a future deployment genuinely requires
+  FIPS 204 interop, the correct shape is an external, isolated shim — not
+  re-introduction into the core crate. `0x0406` stays retired regardless:
+  a resurrected implementation would take a fresh identifier.

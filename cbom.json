@@ -272,21 +272,6 @@
       "type": "cryptographic-asset"
     },
     {
-      "bom-ref": "algorithm/0x0406",
-      "cryptoProperties": {
-        "algorithmProperties": {
-          "cryptoFunctions": [],
-          "executionEnvironment": "software-plain-ram",
-          "implementationPlatform": "rust",
-          "primitive": "signature"
-        },
-        "assetType": "algorithm"
-      },
-      "description": "externally maintained crate",
-      "name": "ML-DSA (Dilithium)",
-      "type": "cryptographic-asset"
-    },
-    {
       "bom-ref": "algorithm/0x0407",
       "cryptoProperties": {
         "algorithmProperties": {
@@ -682,12 +667,12 @@
       "description": "Hybrid post-quantum cryptography SDK — see STABILITY.md for evidence tiers",
       "name": "origin-crypto-sdk",
       "type": "library",
-      "version": "0.10.1"
+      "version": "0.11.0"
     },
     "tools": [
       {
         "name": "origin-crypto-sdk cbom generator",
-        "version": "0.10.1"
+        "version": "0.11.0"
       }
     ]
   },

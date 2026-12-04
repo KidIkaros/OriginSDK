@@ -2,6 +2,27 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
+## [0.11.0] — 2026-12-04
+
+### Removed — ML-DSA (breaking)
+
+- **ML-DSA (FIPS 204) support removed in full**: the `ml-dsa` feature, the
+  `ml-dsa` crate dependency, `pqc::mldsa`, and the root re-exports
+  `MldsaPrivateKey` / `MldsaPublicKey` are gone. Benchmarks and feature
+  documentation updated to match.
+- **`AlgorithmId` `0x0406` retired and permanently reserved** — never to be
+  reassigned. The inventory count drops to 42.
+- Rationale, evidence-ranked in `docs/RESEARCH-NOTE-cryptanalysis-evidence.md`
+  section 6: Bernstein's *Exploiting ML-DSA Bugs* (June 2026) demonstrates
+  implementation fragility as a proven attack class against the standardized
+  scheme; the feature had zero consumers anywhere in the Origin stack; and
+  the November 2026 lattice results moved structured-lattice confidence in
+  the wrong direction for inventory that earns nothing.
+- Migration: any dependent enabling `features = ["ml-dsa"]` must drop the
+  feature. No dependent in the Origin stack ever did. This is not a claim
+  that ML-DSA is broken, and not a verdict on lattice signatures generally —
+  Falcon-1024 remains on distinct evidence (see the research note).
+
 ## [0.10.1] — 2026-12-04
 
 ### Documentation

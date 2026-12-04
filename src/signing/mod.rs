@@ -20,7 +20,7 @@
 //! # Submodule organization
 //!
 //! - [`signing::classical`] — Ed25519 (32-byte keys, 64-byte signatures)
-//! - [`signing::postquantum`] — Falcon-512/1024, SLH-DSA, ML-DSA
+//! - [`signing::postquantum`] — Falcon-512/1024, SLH-DSA
 //! - [`signing::hybrid`] — Ed25519 + PQ constructions (canonical signing API)
 //!
 //! # Design: static methods, not traits

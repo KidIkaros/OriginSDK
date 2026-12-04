@@ -21,7 +21,7 @@
 //! use origin_crypto_sdk::pqc::curve41417::ed41417;
 //! ```
 //!
-//! For SLH-DSA and ML-DSA (feature-gated):
+//! For SLH-DSA (feature-gated):
 //!
 //! When the `hqc` and `slh-dsa` Cargo features are enabled, this prelude also
 //! re-exports the Suite `0x0004` (`X25519 + sntrup761 + HQC-128`) KEM types
@@ -29,7 +29,6 @@
 //!
 //! ```rust,ignore
 //! use origin_crypto_sdk::pqc::slhdsa;
-//! use origin_crypto_sdk::pqc::mldsa;
 //! ```
 
 // ── Errors ──

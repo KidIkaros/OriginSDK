@@ -69,7 +69,6 @@ To make independent review immediately fundable and unblock production claims ac
 | Ed448 | `ed448-goldilocks`, `ed448` | `=0.14.0-pre.15`, `0.5` | Pre-release |
 | ML-KEM-768 | `ml-kem` | `=0.3.2` | FIPS 203, RustCrypto, optional |
 | HQC-128 | `hqc-kem` | `=0.1.0-rc.0` | FIPS 207 code-based KEM, pure Rust `no_std`, RustCrypto, optional (`hqc` feature) |
-| ML-DSA | `ml-dsa` | `0.1.0` | FIPS 204, optional |
 | SLH-DSA | `slh-dsa` | `0.2.0-rc.5` | FIPS 205 (`Shake128f` & `Shake128s`), optional, rc |
 | BLAKE3 | `blake3` | `1.8` | Battle-tested |
 | Skein | `skein` | `0.2` | |
@@ -247,7 +246,7 @@ for t in fuzz_chacha40 fuzz_encrypt_decrypt fuzz_hybrid_verify fuzz_kdf \
 done
 
 # Benchmarks
-cargo bench --bench crypto_benchmarks --features slh-dsa,ml-dsa,pqc-simd,test-utils
+cargo bench --bench crypto_benchmarks --features slh-dsa,pqc-simd,test-utils
 
 # Key migration (0.6.x → 0.7.x)
 origin-crypto migrate ntru-pk --key <1218-byte-hex|@file>

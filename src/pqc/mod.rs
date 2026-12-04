@@ -11,7 +11,6 @@
 //! - [falcon1024], [falcon512] — Falcon lattice signatures (FIPS 206).
 //! - [ntru_prime] — NTRU Prime KEM.
 //! - \[slhdsa\] (feature `slh-dsa`) — Stateless hash-based signatures (FIPS 205).
-//! - \[mldsa\] (feature `ml-dsa`) — ML-DSA lattice signatures (FIPS 204).
 //!
 //! # Ed448 vs Ed41417
 //!
@@ -32,9 +31,6 @@ pub mod ntru_prime;
 
 #[cfg(feature = "slh-dsa")]
 pub mod slhdsa;
-
-#[cfg(feature = "ml-dsa")]
-pub mod mldsa;
 
 #[cfg(feature = "ml-kem")]
 pub mod ml_kem;

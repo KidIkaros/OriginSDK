@@ -31,7 +31,7 @@ Post-quantum security estimates keep moving *downward* — and the 2026 literatu
 
 | Category | Primitives | Recommended |
 |----------|-----------|-------------|
-| **Signatures** | Ed25519, Falcon-512/1024, SLH-DSA, ML-DSA, Ed448, Ed41417 | Hybrid (Ed25519 + Falcon-1024) |
+| **Signatures** | Ed25519, Falcon-512/1024, SLH-DSA, Ed448, Ed41417 | Hybrid (Ed25519 + Falcon-1024) |
 | **Encryption** | XChaCha20-Poly1305, ChaCha20-BLAKE3, Serpent CBC, **ChaCha40** (512-bit key) | ChaCha20-BLAKE3 (committing AEAD) |
 | **KDF** | Argon2id, HKDF-SHA3-256/512, HMAC-SHA3-256 | Argon2id for passwords, HKDF for derivation |
 | **Hashing** | BLAKE3, SHA3-256/512, SHAKE128/256, Skein-512/1024 | BLAKE3 or SHA3-256 |
@@ -65,7 +65,7 @@ origin-crypto-sdk = "0.7"
 # origin-crypto-sdk = { version = "0.7", default-features = false }
 
 # with hash-based + lattice signature alternatives
-# origin-crypto-sdk = { version = "0.7", features = ["slh-dsa", "ml-dsa"] }
+# origin-crypto-sdk = { version = "0.7", features = ["slh-dsa"] }
 ```
 
 Two layers for signing:
@@ -116,10 +116,10 @@ For users facing legal compulsion or physical coercion: **no duress/self-destruc
 ## Module map
 
 ```
-signing::    Ed25519, Falcon, SLH-DSA, ML-DSA + hybrid composition
+signing::    Ed25519, Falcon, SLH-DSA + hybrid composition
 kem::        X25519, NTRU Prime, ML-KEM + hybrid KEM combiner
 aead::       XChaCha20-Poly1305, Serpent CBC, streaming
-pqc::        raw primitives: falcon512/1024, ed448, curve41417, ntru_prime, slhdsa, mldsa
+pqc::        raw primitives: falcon512/1024, ed448, curve41417, ntru_prime, slhdsa
 seed::       hierarchical seed derivation          recovery::  Unicode phrase codec
 drbg::       ChaCha20-DRBG (auto-reseed)           stealth::   stealth addresses + PoW
 entropy::    structural entropy analysis           blob::      seed-blob storage (v1/v2)

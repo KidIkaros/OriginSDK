@@ -2,10 +2,10 @@
 
 [package]
 name = "origin-crypto-sdk"
-version = "0.10.1"
+version = "0.11.0"
 edition = "2021"
 authors = ["Origin Contributors"]
-description = "Standalone cryptographic SDK with classical (Ed25519, X25519) and post-quantum (Falcon, SLH-DSA, ML-DSA, NTRU Prime, HQC-128, Curve41417) primitives and hybrid KEM/signing defaults."
+description = "Standalone cryptographic SDK with classical (Ed25519, X25519) and post-quantum (Falcon, SLH-DSA, NTRU Prime, HQC-128, Curve41417) primitives and hybrid KEM/signing defaults."
 license = "Apache-2.0"
 keywords = ["cryptography", "post-quantum", "encryption", "signatures", "aead"]
 categories = ["cryptography"]
@@ -51,7 +51,6 @@ cipher = { version = "0.4", features = ["block-padding"] }
 
 # Post-quantum signatures (optional)
 slh-dsa = { version = "0.2.0-rc.5", optional = true }
-ml-dsa = { version = "0.1.0", optional = true }
 ml-kem = { version = "=0.3.2", optional = true, features = ["zeroize", "getrandom"] }  # pinned: FIPS 203 KEM, masked NTT (RustCrypto), validated in Signet
 hqc-kem = { version = "=0.1.0-rc.0", optional = true, default-features = false, features = ["kgen", "ecap", "dcap"] }  # pinned: FIPS 207 code-based KEM (HQC-128), non-lattice PQ diversity
 
@@ -100,7 +99,6 @@ default = ["parallel"]
 parallel = ["dep:rayon"]
 pqc-simd = []    # Placeholder: SIMD acceleration for NTRU Prime
 slh-dsa = ["dep:slh-dsa"]    # FIPS 205 hash-based signatures (SPHINCS+)
-ml-dsa = ["dep:ml-dsa"]      # FIPS 204 lattice signatures (Dilithium)
 ml-kem = ["dep:ml-kem"]      # FIPS 203 lattice KEM (Kyber) — hybrid-KEM counterpart to ntru_prime
 hqc = ["dep:hqc-kem"]        # FIPS 207 code-based KEM (HQC-128) — non-lattice PQ diversity
 test-utils = []    # Deterministic seeds, keys, and proptest strategies for downstream tests
@@ -135,10 +133,10 @@ aes = "=0.8.4" # pinned: NIST KAT AES-256-CTR DRBG replay for sntrup761 vectors 
 [[bench]]
 name = "crypto_benchmarks"
 harness = false
-required-features = ["slh-dsa", "ml-dsa", "test-utils"]
+required-features = ["slh-dsa", "test-utils"]
 
 
-# Test-build performance: the RustCrypto primitives (slh-dsa, ml-dsa, sha3)
+# Test-build performance: the RustCrypto primitives (slh-dsa, sha3)
 # are generic-heavy, so their hot loops are monomorphized into THIS crate's
 # codegen units rather than compiled inside the dependency — a
 # `[profile.*.package."*"]` override cannot reach them ("*" excludes workspace

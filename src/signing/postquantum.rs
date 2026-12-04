@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Post-quantum signing primitives — Falcon, SLH-DSA, ML-DSA.
+//! Post-quantum signing primitives — Falcon, SLH-DSA.
 //!
 //! These are NIST-standardized (or NIST-selected) post-quantum signature
 //! schemes, exposed individually. For most applications, prefer
@@ -18,8 +18,6 @@
 //! - **SLH-DSA** (FIPS 205) — hash-based. Requires no number-theoretic
 //!   assumptions; security reduces to SHAKE128 collision resistance.
 //!   Very large signatures (~7-50 KB depending on parameter set).
-//! - **ML-DSA** (FIPS 204) — lattice-based. Standardized as the "primary"
-//!   post-quantum signature algorithm.
 //!
 //! # Example
 //!

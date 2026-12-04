@@ -139,7 +139,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --doc --features slh-dsa,ml-dsa,pqc-simd,test-utils
+      - run: cargo test --doc --features slh-dsa,pqc-simd,test-utils
 
   doc:
     name: Docs
@@ -193,7 +193,7 @@ jobs:
         # gate itself is unchanged.
         run: |
           cargo tarpaulin --lib \
-            --features slh-dsa,ml-dsa,pqc-simd,test-utils \
+            --features slh-dsa,pqc-simd,test-utils \
             --engine Llvm \
             --timeout 900 \
             --out Html \
@@ -223,7 +223,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo check --lib --no-default-features
       - run: cargo check --lib --no-default-features --features parallel
-      - run: cargo check --lib --no-default-features --features slh-dsa,ml-dsa
+      - run: cargo check --lib --no-default-features --features slh-dsa
 
   wasm-check:
     name: WASM check (wasm32-unknown-unknown)
@@ -335,7 +335,7 @@ jobs:
           # (e.g. API drift) which || true previously masked. Numeric
           # regression gating requires a same-machine before/after
           # comparison; see docs/BENCHMARKS.md for the recorded baseline.
-          cargo bench --features slh-dsa,ml-dsa,pqc-simd,test-utils
+          cargo bench --features slh-dsa,pqc-simd,test-utils
         timeout-minutes: 30
       - name: Upload benchmark results
         if: always()

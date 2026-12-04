@@ -40,7 +40,7 @@ cargo run --example seed_tree
 | Golden vectors | `cargo test --test hybrid_golden_vectors` | Known-answer determinism |
 | Property tests | `cargo test --test proptest_crypto` | Randomized invariants (proptest) |
 | Rigorous hybrid | `cargo test --test hybrid_rigorous` | Edge cases, timing, tamper resistance |
-| Benchmarks | `cargo bench` | Performance (requires `slh-dsa`, `ml-dsa` features) |
+| Benchmarks | `cargo bench` | Performance (requires `slh-dsa` feature) |
 
 ## Code Style
 
@@ -73,7 +73,7 @@ src/
   kdf/                -- HKDF-SHA3-256, Argon2id, MAC vocabulary
   signing/            -- classical, postquantum, hybrid constructions
     hybrid/           -- combinators, constructions, kdf, bundle, cache
-  pqc/                -- Falcon-1024, Falcon-512, ML-DSA, SLH-DSA, Ed448, Ed41417, NTRU Prime
+  pqc/                -- Falcon-1024, Falcon-512, SLH-DSA, Ed448, Ed41417, NTRU Prime
   seed/               -- SeedHandle + hierarchical derivation (gen.rs)
   entropy.rs          -- Entropy quality analysis
   blob.rs             -- Seed-blob storage format (v1/v2)

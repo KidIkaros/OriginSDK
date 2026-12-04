@@ -64,13 +64,13 @@ mod tests {
     use origin_crypto_sdk::algorithm_id::AlgorithmId;
 
     /// The CBOM inventory must cover every AlgorithmId variant. Discriminant
-    /// count is fixed at 43 — if a variant is added, this test fails until
+    /// count is fixed at 42 — if a variant is added, this test fails until
     /// ALL_ALGORITHM_IDS is updated. Prevents silent inventory drift.
     #[test]
     fn inventory_complete_and_unique() {
         assert_eq!(
             ALL_ALGORITHM_IDS.len(),
-            43,
+            42,
             "variant count changed — update ALL_ALGORITHM_IDS"
         );
         let mut ids: Vec<u16> = ALL_ALGORITHM_IDS.iter().map(|i| *i as u16).collect();

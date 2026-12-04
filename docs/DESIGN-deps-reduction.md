@@ -32,7 +32,7 @@
 | `blake3` (1.8) | BLAKE3 hash | 🔒 **keep** | Owned-BLAKE3 = ~400 L + SIMD; the `blake3` crate is the audited fast path; HMAC-BLAKE3 is *correct* usage (`hash`+`Hasher`, not `keyed_hash`). Cluster A documents BLAKE3; Cluster B treats it as the ARX successor to BLAKE2. |
 | `argon2` (0.5.3) | Argon2id KDF | 🔒 **keep** | RFC 9106 / PHC memory-hard. Corpus: memory-hard KDFs are *exactly* the class not to hand-roll (timing + side-channel surface). |
 | `falcon-rs` (0.2.5) | Falcon-1024 | 🔒 **keep (pinned)** | FIPS 206; your hybrid-default signer. The discrete-Gaussian sampler is the documented impl-risk class (lattice-risks). → keep gated. |
-| `ml-dsa`, `ml-kem`, `slh-dsa` | FIPS 204/205/206 | 🔒 **keep (gated)** | Interop surface standards; lattice-risks cluster. Native version loses wire compat. |
+| `ml-dsa` ~~`ml-kem`~~ → `ml-kem`, `slh-dsa` | FIPS 204/205/206 | 🔒 **keep (gated)** — **superseded for `ml-dsa` 2026-12-04**: removed in 0.11.0, see CHANGELOG and research note §6 | Interop surface standards; lattice-risks cluster. Native version loses wire compat. |
 | `ed25519-dalek` / `x25519-dalek` (2.x) | Ed25519 / X25519 | 🔒 **keep (Phase 3 ⏸)** | dalek v2 is the audited reference; you have curve41417 field arithmetic (1.4 kL) that *could* retarget to curve25519, but that's a multi-month audited effort — reverse-K256, only on incident trigger. |
 | `k256`, `p256` (0.14) | secp256k1 / secp256r1 | 🔒 **keep** | Passkey WebAuthn (p256) + secp256k1 Schnorr (k256). The `docs/DESIGN_AUDIT.md` precedent: hand-rolled → k256 after byte-equivalence. Do not reverse this. |
 | `ed448-goldilocks` | Ed448 | 🔒 **keep** | No native twin; pre-release upstream pinned. |

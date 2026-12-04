@@ -46,7 +46,6 @@ two honest categories.
 | sntrup761 (default backend) | NIST PQC submission wire format (supercop-20201130); 100/100 official KAT vectors byte-exact |
 | Falcon-512/1024 | FIPS 206 via `falcon-rs` |
 | ML-KEM-768 | FIPS 203 via `ml-kem` (optional) |
-| ML-DSA | FIPS 204 via `ml-dsa` (optional) |
 | SLH-DSA | FIPS 205 via `slh-dsa` (optional) |
 | Ed25519 | FIPS 186-5 EdDSA via `ed25519-dalek` |
 | Ed448 | FIPS 186-5 EdDSA via `ed448`/`ed448-goldilocks` (impl is pre-release) |

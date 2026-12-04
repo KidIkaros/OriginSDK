@@ -2,6 +2,22 @@
 
 This document helps you move between major versions of `origin-crypto-sdk`.
 
+## 0.10.x → 0.11
+
+**Breaking: ML-DSA (FIPS 204) removed.**
+
+- The `ml-dsa` cargo feature no longer exists. Any dependency specification
+  enabling it (`features = [..., "ml-dsa"]`) fails to resolve — drop the
+  feature from the list.
+- `pqc::mldsa`, `MldsaPrivateKey`, and `MldsaPublicKey` are gone. There is
+  no in-crate replacement; nothing in the Origin stack ever consumed them.
+  Rationale: `docs/RESEARCH-NOTE-cryptanalysis-evidence.md` section 6.
+- `AlgorithmId` `0x0406` is retired and permanently reserved. Data
+  serialized against `0x0406` was never produced by any consumer in the
+  stack; foreign data carrying it should be rejected as unknown.
+- No other API changed. Dependents not using ML-DSA upgrade by changing
+  the version requirement alone.
+
 ## 0.6.x → 0.7
 
 0.7.0 switched NTRU Prime and Falcon to NIST submission/FIPS 206 wire

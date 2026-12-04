@@ -14,7 +14,7 @@
 //!
 //! A standalone Rust SDK for signing, encryption, key derivation, and
 //! key encapsulation, with first-class support for both classical
-//! (Ed25519, X25519) and post-quantum (Falcon-1024, SLH-DSA, ML-DSA,
+//! (Ed25519, X25519) and post-quantum (Falcon-1024, SLH-DSA,
 //! NTRU Prime, HQC-128, Curve41417) primitives.
 //!
 //! # Which primitive should I use?
@@ -93,7 +93,7 @@
 //!
 //! - [`signing`] — Direct access to signing primitives, organized by family:
 //!   - [`signing::classical`] — Ed25519 (no PQ dependencies)
-//!   - [`signing::postquantum`] — Falcon-512/1024, SLH-DSA, ML-DSA
+//!   - [`signing::postquantum`] — Falcon-512/1024, SLH-DSA
 //!   - [`signing::hybrid`] — Recommended default. Ed25519 + PQ combined.
 //! - [`kem`] — Hybrid KEMs (`Suites 0x0001`–`0x0004`) and transcript-bound [`combine_shared_secrets_v2`]
 //! - [`x25519`] — X25519 key agreement (RFC 7748); the counterpart to signing.
@@ -133,7 +133,6 @@
 //! | `hqc`        | `HQC-128` code-based KEM (FIPS 207) and Suite `0x0004` hybrid    | no      |
 //! | `ml-kem`     | `ML-KEM-768` lattice KEM (FIPS 203) and Suites `0x0002`/`0x0003` | no      |
 //! | `slh-dsa`    | `SLH-DSA` / SPHINCS+ hash-based signatures (FIPS 205)            | no      |
-//! | `ml-dsa`     | `ML-DSA` lattice signatures (FIPS 204)                           | no      |
 //! | `wasm`       | Browser `crypto.getRandomValues` entropy (`wasm32-unknown-unknown`) | no   |
 //! | `pqc-simd`   | SIMD acceleration placeholder for NTRU Prime                     | no      |
 //! | `test-utils` | Deterministic seeds, keys, and `proptest` strategies             | no      |
@@ -404,7 +403,3 @@ pub use pqc::slhdsa::{
     verify as slhdsa_verify, verify_128s as slhdsa_128s_verify, SlhDsa128sPrivateKey,
     SlhDsa128sPublicKey, SlhDsaPrivateKey, SlhDsaPublicKey,
 };
-
-// ML-DSA direct access (feature-gated)
-#[cfg(feature = "ml-dsa")]
-pub use pqc::mldsa::{MldsaPrivateKey, MldsaPublicKey};

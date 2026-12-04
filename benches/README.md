@@ -7,8 +7,8 @@ and latency for the security-critical operations.
 ## Running
 
 ```bash
-# All benchmarks (requires slh-dsa and ml-dsa features)
-cargo bench --features slh-dsa,ml-dsa
+# All benchmarks (requires the slh-dsa feature)
+cargo bench --features slh-dsa
 
 # Just AEAD + KDF (no PQC required)
 cargo bench --bench crypto_benchmarks -- "aead" "kdf"
@@ -26,7 +26,6 @@ with per-benchmark charts and statistical analysis.
 | `reed_solomon` | RS encode (serial + parallel) and decode |
 | `falcon` | Falcon-512 and Falcon-1024 keygen / sign / verify |
 | `slhdsa` | SLH-DSA (FIPS 205) keygen / sign / verify |
-| `mldsa` | ML-DSA (FIPS 204) keygen / sign / verify |
 | `ntru` | NTRU Prime KEM keygen / encaps / decaps |
 
 ## Expected Performance (workstation reference)
@@ -45,7 +44,6 @@ Your numbers will vary; use these only for relative comparisons.
 | Falcon-1024 sign | ~1.5 ms | |
 | Falcon-1024 verify | ~0.3 ms | |
 | SLH-DSA-128s sign | ~50 ms | Hash-based, slow |
-| ML-DSA-44 sign | ~0.1 ms | Lattice, fast |
 | NTRU Prime sntrup761 encaps | ~0.1 ms | |
 | Ed25519 hybrid (Ed25519 + Falcon-1024) sign | ~1.6 ms | Sum of components |
 | Ed25519 hybrid verify | ~0.4 ms | |
@@ -56,7 +54,7 @@ Your numbers will vary; use these only for relative comparisons.
   Use `HybridSigningKeyBundle::from_seed_cached` if you sign many
   messages with the same seed.
 - **SLH-DSA is intentionally slow** — that's the security margin.
-  Prefer Falcon or ML-DSA unless you specifically need hash-based.
+  Prefer Falcon unless you specifically need hash-based.
 - **AEAD throughput** is ~330 MB/s for XChaCha20-Poly1305 on a single
   core. Use the `streaming` module for files >10 MB to avoid loading
   ciphertext into memory.
@@ -85,7 +83,7 @@ mkdir -p target/criterion
 cp -r benches/baseline/v0.6.2/pqc-simd/* target/criterion/
 
 # Run benchmarks — Criterion will show change columns vs baseline
-cargo bench --features slh-dsa,ml-dsa,pqc-simd
+cargo bench --features slh-dsa,pqc-simd
 ```
 
 For machine-parsable output (e.g., to feed into a dashboard), use
@@ -96,7 +94,7 @@ For machine-parsable output (e.g., to feed into a dashboard), use
 # Restore baseline data so Criterion can compute deltas
 mkdir -p target/criterion
 cp -r benches/baseline/v0.6.2/scalar/* target/criterion/
-cargo bench --features slh-dsa,ml-dsa
+cargo bench --features slh-dsa
 ```
 
 ### Save a new baseline
@@ -105,12 +103,12 @@ After a release or significant code change, save a new baseline:
 
 ```bash
 # Run full benchmark suite
-cargo bench --features slh-dsa,ml-dsa,pqc-simd 2>&1 | tee bench.txt
+cargo bench --features slh-dsa,pqc-simd 2>&1 | tee bench.txt
 
 # Save Criterion raw data
 mkdir -p benches/baseline/v<version>/scalar
 mkdir -p benches/baseline/v<version>/pqc-simd
-for group in aead falcon hybrid-hashes hybrid-kdf hybrid-signatures kdf ml-dsa ntru poly_mul reed_solomon round3 serpent slh-dsa; do
+for group in aead falcon hybrid-hashes hybrid-kdf hybrid-signatures kdf ntru poly_mul reed_solomon round3 serpent slh-dsa; do
     find "target/criterion/$group" -name 'estimates.json' -path '*/base/*' -exec cp --parents {} "benches/baseline/v<version>/scalar/" \;
     find "target/criterion/$group" -name 'estimates.json' -path '*/new/*' -exec cp --parents {} "benches/baseline/v<version>/pqc-simd/" \;
 done
@@ -130,7 +128,7 @@ Add a benchmark run to your PR pipeline to catch performance regressions:
     mkdir -p target/criterion
     cp -r benches/baseline/v0.6.2/pqc-simd/* target/criterion/
     # Default output shows change columns (p-value, confidence intervals)
-    cargo bench --features slh-dsa,ml-dsa,pqc-simd 2>&1 | tee bench.txt
+    cargo bench --features slh-dsa,pqc-simd 2>&1 | tee bench.txt
 ```
 
 Criterion will report `change` columns (e.g. `change: [-3.5% -2.1% -0.8%]`)
@@ -146,7 +144,6 @@ Statistically significant regressions are highlighted with `(p = 0.00 < 0.05)`.
 | `reed_solomon` | RS encode (serial + parallel) and decode |
 | `falcon` | Falcon-512 and Falcon-1024 keygen / sign / verify |
 | `slhdsa` | SLH-DSA (FIPS 205) keygen / sign / verify |
-| `mldsa` | ML-DSA (FIPS 204) keygen / sign / verify |
 | `ntru` | NTRU Prime KEM keygen / encaps / decaps |
 | `poly_mul` | Karatsuba (O(P^1.585)) vs scalar (O(P²)) micro-benchmark |
 | `round3` | Scalar round3 vs dispatch (→AVX2 SIMD under pqc-simd) |

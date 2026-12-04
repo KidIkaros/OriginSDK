@@ -11,8 +11,7 @@ use origin_crypto_sdk::signing::hybrid::{
     Ed448Sha3_256, Ed448Shake256, Ed448Skein512, HybridSigningKeyBundle,
 };
 use origin_crypto_sdk::{
-    aead, error_correction, kdf, pqc::falcon1024, pqc::falcon512, pqc::mldsa, pqc::ntru_prime,
-    pqc::slhdsa,
+    aead, error_correction, kdf, pqc::falcon1024, pqc::falcon512, pqc::ntru_prime, pqc::slhdsa,
 };
 use rand::RngCore;
 
@@ -155,31 +154,6 @@ fn benchmark_slhdsa(c: &mut Criterion) {
 
     group.bench_function("verify", |b| {
         b.iter(|| slhdsa::verify(black_box(message), black_box(&sig), black_box(&pk)).is_ok())
-    });
-
-    group.finish();
-}
-
-fn benchmark_mldsa(c: &mut Criterion) {
-    let mut group = c.benchmark_group("ml-dsa");
-
-    let seed = [42u8; 32];
-    let message = b"benchmark message";
-
-    group.bench_function("keygen", |b| {
-        b.iter(|| mldsa::generate_keypair_from_seed(black_box(&seed)).unwrap())
-    });
-
-    let (pk, sk) = mldsa::generate_keypair_from_seed(&seed).unwrap();
-
-    group.bench_function("sign", |b| {
-        b.iter(|| mldsa::sign(black_box(message), black_box(&sk)).unwrap())
-    });
-
-    let sig = mldsa::sign(message, &sk).unwrap();
-
-    group.bench_function("verify", |b| {
-        b.iter(|| mldsa::verify(black_box(message), black_box(&sig), black_box(&pk)).is_ok())
     });
 
     group.finish();
@@ -731,7 +705,6 @@ criterion_group!(
     benchmark_reed_solomon,
     benchmark_falcon,
     benchmark_slhdsa,
-    benchmark_mldsa,
     benchmark_ntru,
     benchmark_ntru_kem_hash,
     benchmark_poly_mul,

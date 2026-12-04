@@ -75,8 +75,9 @@ pub enum AlgorithmId {
     Falcon1024 = 0x0404,
     /// SLH-DSA (SPHINCS+, FIPS 205 `Shake128f`)
     SlhDsa = 0x0405,
-    /// ML-DSA (Dilithium, FIPS 204)
-    MlDsa = 0x0406,
+    // 0x0406 — RETIRED, never reassign: ML-DSA (FIPS 204) implementation
+    // removed in 0.11.0. Rationale: CHANGELOG [0.11.0] and
+    // docs/RESEARCH-NOTE-cryptanalysis-evidence.md section 6.
     /// SLH-DSA-SHAKE-128s (SPHINCS+, FIPS 205 compact 7,856-byte signatures)
     SlhDsa128s = 0x0407,
 
@@ -184,7 +185,6 @@ impl AlgorithmId {
             Self::Falcon512 => "Falcon-512",
             Self::Falcon1024 => "Falcon-1024",
             Self::SlhDsa => "SLH-DSA (SPHINCS+)",
-            Self::MlDsa => "ML-DSA (Dilithium)",
             Self::SlhDsa128s => "SLH-DSA-SHAKE-128s",
             Self::Ed25519Falcon1024 => "Ed25519+Falcon-1024",
             Self::Ed25519Falcon512 => "Ed25519+Falcon-512",
@@ -280,7 +280,6 @@ impl AlgorithmId {
             | Self::Falcon1024
             | Self::SlhDsa
             | Self::SlhDsa128s
-            | Self::MlDsa
             | Self::Ed41417
             | Self::Secp256r1
             | Self::Ed25519Falcon1024
@@ -329,7 +328,7 @@ impl AlgorithmId {
             | Self::Ed25519Skein512 => (SecurityDomain::Signature, 100),
             Self::Ed448 | Self::Ed41417 => (SecurityDomain::Signature, 150),
             Self::Falcon512 | Self::SlhDsa | Self::SlhDsa128s => (SecurityDomain::Signature, 200),
-            Self::MlDsa | Self::Falcon1024 => (SecurityDomain::Signature, 250),
+            Self::Falcon1024 => (SecurityDomain::Signature, 250),
             Self::Ed25519Falcon512 => (SecurityDomain::Signature, 300),
             Self::Ed25519Falcon1024 => (SecurityDomain::Signature, 400),
             Self::Ed448Falcon1024 => (SecurityDomain::Signature, 450),
@@ -398,7 +397,6 @@ pub const ALL_ALGORITHM_IDS: &[AlgorithmId] = &[
     AlgorithmId::Falcon512,
     AlgorithmId::Falcon1024,
     AlgorithmId::SlhDsa,
-    AlgorithmId::MlDsa,
     AlgorithmId::SlhDsa128s,
     AlgorithmId::Ed25519Falcon1024,
     AlgorithmId::Ed25519Falcon512,

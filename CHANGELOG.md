@@ -2,6 +2,24 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
+## [0.13.0] — 2026-12-04
+
+### Added — Ed448 derivation in hybrid signing bundles
+
+- **`HybridSigningKeyBundle` now derives the Ed448 keypair in lockstep** with
+  Ed25519/Falcon from the same master seed + domain (HKDF-SHA3-256, `ed448`
+  separation label, 57 output bytes for RFC 8032 key generation). New
+  accessors: `ed448_signing_key()` / `ed448_pk()`.
+- **Breaking (struct field type)**: the reserved `ed448` field is no longer
+  an unpopulated `Option` — it is always derived. Existing seeds need no
+  migration: derivation is deterministic, so Ed448 public keys are
+  retroactively computable for any existing bundle.
+- Golden-frozen derivation vector — changing it would change zero-lattice
+  identity keys derived from existing seeds.
+- Motivation: zero-lattice (Ed448+SLH-DSA-128s) signing positions in vault
+  and bundle identities; release-signing adoption per the post-RSA
+  architecture notes.
+
 ## [0.12.0] — 2026-12-04
 
 ### Added — Ed448 + SLH-DSA-128s zero-lattice hybrid signature

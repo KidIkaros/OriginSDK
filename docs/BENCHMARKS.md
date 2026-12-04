@@ -110,3 +110,25 @@ absolute-time thresholds produce false positives. Regression gating
 requires same-machine before/after comparison (e.g. a dedicated
 self-hosted runner or criterion-compare on the same checkout), which is
 deferred until such infrastructure exists.
+
+## Addendum — zero-lattice hybrid measurements (0.12.0, same reference machine)
+
+Recorded `cargo bench --features slh-dsa,test-utils -- zero-lattice`,
+criterion defaults except reduced sample sizes on multi-second operations
+(10 samples / 30 s measurement for sign paths, 50 / 10 s for verifies).
+
+| Benchmark | Median | Notes |
+|-----------|--------|-------|
+| `zero-lattice/ed448-sign` | 687 µs | external `ed448-goldilocks` |
+| `zero-lattice/ed448-verify` | 1.52 ms | |
+| `zero-lattice/slhdsa-128s-keygen` | 171 ms | |
+| `zero-lattice/slhdsa-128s-sign` | 1.34 s | the FIPS 205 `s`/`f` tradeoff, measured: ~10× slower than 128f signing for ~2.2× smaller signatures |
+| `zero-lattice/slhdsa-128s-verify` | 1.30 ms | SPHINCS+ asymmetry: verify is ~1000× cheaper than sign |
+| `zero-lattice/hybrid-sign-deterministic` | 1.29 s | dominated entirely by SLH-DSA (ed448 leg is 0.05% of cost) |
+| `zero-lattice/hybrid-sign-hedged` | 1.34 s | hedging within noise of deterministic |
+| `zero-lattice/hybrid-verify` | 2.77 ms | ed448 (1.52 ms) + slh-dsa-128s (1.30 ms) — the classical leg is the larger half |
+
+Corrections to prior documentation: the `benches/README` expectation table
+listed SLH-DSA-128s signing at ~50 ms — off by ~27× against measurement.
+The 126 ms `slh-dsa/sign` figure in the v0.7.1 baseline above is the 128f
+parameter set, not 128s.

@@ -698,6 +698,93 @@ fn benchmark_ntru_kem_hash(c: &mut Criterion) {
     group.finish();
 }
 
+fn benchmark_zero_lattice(c: &mut Criterion) {
+    use origin_crypto_sdk::signing::hybrid::Ed448SlhDsa128s;
+    use std::time::Duration;
+
+    let mut group = c.benchmark_group("zero-lattice");
+    let seed = [42u8; 32];
+    let message = b"zero-lattice benchmark message";
+
+    // ── Ed448 solo leg ──
+    let mut ed_bytes = [0u8; 57];
+    for (i, b) in ed_bytes.iter_mut().enumerate() {
+        *b = 0x42 ^ (i as u8);
+    }
+    let ed_sk = Ed448Signer::from_bytes(&ed_bytes).unwrap();
+    let ed_pk = ed_sk.verifying_key();
+
+    group.bench_function("ed448-sign", |b| {
+        b.iter(|| black_box(&ed_sk).sign(black_box(message)))
+    });
+    let ed_sig = ed_sk.sign(message);
+    group.bench_function("ed448-verify", |b| {
+        b.iter(|| {
+            black_box(&ed_pk)
+                .verify(black_box(message), black_box(&ed_sig))
+                .is_ok()
+        })
+    });
+
+    // ── SLH-DSA-128s solo leg ──
+    group.bench_function("slhdsa-128s-keygen", |b| {
+        b.iter(|| slhdsa::generate_keypair_128s_from_seed(black_box(&seed)).unwrap())
+    });
+
+    let (slh_pk, slh_sk) = slhdsa::generate_keypair_128s_from_seed(&seed).unwrap();
+
+    // 128s signing is multi-second in pure Rust — minimum sample size.
+    group.sample_size(10);
+    group.measurement_time(Duration::from_secs(30));
+    group.bench_function("slhdsa-128s-sign", |b| {
+        b.iter(|| slhdsa::sign_128s(black_box(message), black_box(&slh_sk)).unwrap())
+    });
+
+    let slh_sig = slhdsa::sign_128s(message, &slh_sk).unwrap();
+    group.sample_size(50);
+    group.measurement_time(Duration::from_secs(10));
+    group.bench_function("slhdsa-128s-verify", |b| {
+        b.iter(|| {
+            slhdsa::verify_128s(black_box(message), black_box(&slh_sig), black_box(&slh_pk)).is_ok()
+        })
+    });
+
+    // ── The zero-lattice hybrid ──
+    group.sample_size(10);
+    group.measurement_time(Duration::from_secs(30));
+    group.bench_function("hybrid-sign-deterministic", |b| {
+        b.iter(|| Ed448SlhDsa128s::sign(black_box(&ed_sk), black_box(&slh_sk), black_box(message)))
+    });
+    group.bench_function("hybrid-sign-hedged", |b| {
+        let mut rng = ChaCha20Rng::from_seed([0x11u8; 32]);
+        b.iter(|| {
+            Ed448SlhDsa128s::sign_hedged(
+                black_box(&ed_sk),
+                black_box(&slh_sk),
+                black_box(message),
+                &mut rng,
+            )
+        })
+    });
+
+    let hybrid_sig = Ed448SlhDsa128s::sign(&ed_sk, &slh_sk, message);
+    group.sample_size(50);
+    group.measurement_time(Duration::from_secs(10));
+    group.bench_function("hybrid-verify", |b| {
+        b.iter(|| {
+            Ed448SlhDsa128s::verify(
+                black_box(&ed_pk),
+                black_box(&slh_pk),
+                black_box(message),
+                black_box(&hybrid_sig),
+            )
+            .is_ok()
+        })
+    });
+
+    group.finish();
+}
+
 criterion_group!(
     benches,
     benchmark_aead,
@@ -712,6 +799,7 @@ criterion_group!(
     benchmark_serpent,
     benchmark_hybrid_hashes,
     benchmark_hybrid_signatures,
-    benchmark_hybrid_kdf
+    benchmark_hybrid_kdf,
+    benchmark_zero_lattice
 );
 criterion_main!(benches);

@@ -43,7 +43,10 @@ Your numbers will vary; use these only for relative comparisons.
 | Falcon-512 verify | ~0.1 ms | |
 | Falcon-1024 sign | ~1.5 ms | |
 | Falcon-1024 verify | ~0.3 ms | |
-| SLH-DSA-128s sign | ~50 ms | Hash-based, slow |
+| SLH-DSA-128s sign | ~1.3 s | measured 0.12.0 — the earlier ~50 ms figure was wrong; 128s trades signing time for compact signatures |
+| SLH-DSA-128f sign | ~126 ms | fast parameter set, 17 KB signatures |
+| Ed448+SLH-DSA-128s hybrid sign | ~1.3 s | dominated entirely by the SLH-DSA leg |
+| Ed448+SLH-DSA-128s hybrid verify | ~2.8 ms | ed448 (1.5 ms) + slh-dsa (1.3 ms) |
 | NTRU Prime sntrup761 encaps | ~0.1 ms | |
 | Ed25519 hybrid (Ed25519 + Falcon-1024) sign | ~1.6 ms | Sum of components |
 | Ed25519 hybrid verify | ~0.4 ms | |

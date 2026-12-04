@@ -94,6 +94,8 @@ pub enum AlgorithmId {
     Ed25519Shake256 = 0x0505,
     /// Ed25519 + Skein-512
     Ed25519Skein512 = 0x0506,
+    /// Ed448 + SLH-DSA-SHAKE-128s — the zero-lattice hybrid (classical + hash-based only)
+    Ed448SlhDsa128s = 0x0507,
 
     // ── KEM (0x06xx) ───────────────────────────────────────────────────
     /// Streamlined NTRU Prime (sntrup761)
@@ -192,6 +194,7 @@ impl AlgorithmId {
             Self::Ed25519Blake3 => "Ed25519+BLAKE3",
             Self::Ed25519Shake256 => "Ed25519+SHAKE256",
             Self::Ed25519Skein512 => "Ed25519+Skein-512",
+            Self::Ed448SlhDsa128s => "Ed448+SLH-DSA-128s",
             Self::NtruPrime => "NTRU Prime (sntrup761)",
             Self::X25519 => "X25519",
             Self::MlKem768 => "ML-KEM-768",
@@ -237,6 +240,7 @@ impl AlgorithmId {
             Self::Ed25519Falcon1024
                 | Self::Ed25519Falcon512
                 | Self::Ed448Falcon1024
+                | Self::Ed448SlhDsa128s
                 | Self::X25519NtruPrime
                 | Self::X25519MlKem768
                 | Self::X25519NtruPrimeMlKem768
@@ -287,7 +291,8 @@ impl AlgorithmId {
             | Self::Ed448Falcon1024
             | Self::Ed25519Blake3
             | Self::Ed25519Shake256
-            | Self::Ed25519Skein512 => "signature",
+            | Self::Ed25519Skein512
+            | Self::Ed448SlhDsa128s => "signature",
             Self::NtruPrime
             | Self::MlKem768
             | Self::Hqc128
@@ -332,6 +337,7 @@ impl AlgorithmId {
             Self::Ed25519Falcon512 => (SecurityDomain::Signature, 300),
             Self::Ed25519Falcon1024 => (SecurityDomain::Signature, 400),
             Self::Ed448Falcon1024 => (SecurityDomain::Signature, 450),
+            Self::Ed448SlhDsa128s => (SecurityDomain::Signature, 400),
             // KEM / Key agreement
             Self::X25519 => (SecurityDomain::Kem, 100),
             Self::NtruPrime | Self::MlKem768 | Self::Hqc128 => (SecurityDomain::Kem, 200),
@@ -404,6 +410,7 @@ pub const ALL_ALGORITHM_IDS: &[AlgorithmId] = &[
     AlgorithmId::Ed25519Blake3,
     AlgorithmId::Ed25519Shake256,
     AlgorithmId::Ed25519Skein512,
+    AlgorithmId::Ed448SlhDsa128s,
     AlgorithmId::NtruPrime,
     AlgorithmId::X25519,
     AlgorithmId::MlKem768,

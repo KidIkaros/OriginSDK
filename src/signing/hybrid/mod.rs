@@ -125,6 +125,8 @@ pub use combinators::{
 // attribute — suppress the warning on the re-export itself.
 #[allow(deprecated)]
 pub use combinators::hkdf_combine;
+#[cfg(feature = "slh-dsa")]
+pub use constructions::Ed448SlhDsa128s;
 pub use constructions::{
     Ed25519Blake3, Ed25519ChaCha20Blake3Sha3_256, Ed25519Falcon1024, Ed25519Falcon512,
     Ed25519Shake256, Ed25519Skein512, Ed448Falcon1024, Ed448Sha3_256, Ed448Shake256, Ed448Skein512,

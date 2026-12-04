@@ -2,6 +2,27 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
+## [0.12.0] — 2026-12-04
+
+### Added — Ed448 + SLH-DSA-128s zero-lattice hybrid signature
+
+- **`signing::hybrid::Ed448SlhDsa128s`** (feature `slh-dsa`): the zero-lattice
+  hybrid — classical Ed448 margin plus hash-based post-quantum security, no
+  component resting on any lattice assumption. AND-composition over a
+  domain-separated payload (H-1 cross-context replay resistant), with both
+  deterministic (bit-reproducible) and hedged `OptRand` signing modes.
+  Fixed-size serialization: 114 + 7,856 = 7,970 bytes, length-prefix-free.
+- **`AlgorithmId::Ed448SlhDsa128s = 0x0507`**, registered as `is_pq_hybrid`
+  with security rank 400 (Signature domain). CBOM inventory: 43 components.
+- Intended for root-of-trust positions — release signing, vault root keys,
+  high-value low-volume artifacts with multi-decade verification horizons —
+  where the ~8 KB signature and multi-second signing cost are irrelevant.
+  High-volume operational signing should still prefer `Ed25519Falcon1024`.
+- Tests: 10 integration tests in `tests/ed448_slhdsa_hybrid.rs` pinning
+  roundtrip, determinism, single-leg forgery rejection in both directions,
+  wrong-key and tamper rejection, H-1 replay resistance, hedged-mode
+  divergence, and serialization length discipline.
+
 ## [0.11.0] — 2026-12-04
 
 ### Removed — ML-DSA (breaking)

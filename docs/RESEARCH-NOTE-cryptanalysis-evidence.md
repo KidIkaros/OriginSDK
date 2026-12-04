@@ -191,3 +191,37 @@ What this decision is **not**:
   FIPS 204 interop, the correct shape is an external, isolated shim — not
   re-introduction into the core crate. `0x0406` stays retired regardless:
   a resurrected implementation would take a fresh identifier.
+
+## 7. The zero-lattice signature hybrid (0.12.0)
+
+The same day ML-DSA was removed, the crate gained `Ed448SlhDsa128s`
+(`0x0507`) — the constructive complement to the subtraction. The reasoning
+chain, for reviewers checking the posture rather than the code:
+
+1. Sections 5–6 document a one-directional confidence decline in lattice
+   assumptions, accelerated by AI-assisted cryptanalysis (the Anthropic
+   November result; eprint 2026/3129's quasi-polynomial orthogonal
+   decomposition six weeks later, itself developed with AI assistance).
+   Neither result is practical; both are asymptotic; the *rate* is the
+   signal.
+2. The correct response to a declining-confidence family is not abandonment
+   — it is ensuring that the positions requiring the longest assurance
+   horizons do not depend on that family at all. Signatures divide cleanly:
+   high-volume operational positions need compactness and can tolerate
+   hybrid-contained lattice exposure (Ed25519 + Falcon-1024 remains, on the
+   note-22 analysis: no harvest-now-decrypt-later exposure for signatures,
+   never solo by construction); root-of-trust positions — release signing,
+   vault root keys, high-value artifacts verified for decades — have no
+   such need.
+3. `Ed448 + SLH-DSA-SHAKE-128s` is the maximal conservative combination:
+   ~223-bit classical margin, security of the PQ leg reducing to hash
+   collision resistance alone, zero lattice assumptions of any structure —
+   outside both attack forms identified in the 2026 literature (algebraic
+   and hidden-orthogonal). The costs (~8 KB signatures, multi-second
+   signing) are irrelevant at the positions it serves.
+4. Hedged `OptRand` signing is the recommended production mode, per the
+   section-5 double-signing/fault-analysis posture.
+
+This is also the documented answer to a natural reviewer question — "if
+you distrust lattice signatures for long horizons, what do you sign roots
+with?" — asked before it arrives.

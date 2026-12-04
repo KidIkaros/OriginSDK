@@ -28,6 +28,14 @@ use crate::pqc::falcon512::{
     sign as falcon512_sign, verify as falcon512_verify, Falcon512PrivateKey, Falcon512PublicKey,
     Falcon512Signature,
 };
+#[cfg(feature = "slh-dsa")]
+use crate::pqc::slhdsa::{
+    sign_128s, sign_128s_hedged, sizes as slhdsa_sizes, verify_128s, SlhDsa128sPrivateKey,
+    SlhDsa128sPublicKey,
+};
+#[cfg(feature = "slh-dsa")]
+use rand::{CryptoRng, RngCore};
+
 use crate::primitives::{blake3, sha3_256};
 
 use super::combinators::{
@@ -62,6 +70,11 @@ fn falcon512_check(pk: &Falcon512PublicKey, msg: &[u8], sig: &Falcon512Signature
     } else {
         Err(CryptoError::AuthenticationFailed)
     }
+}
+
+#[cfg(feature = "slh-dsa")]
+fn slhdsa128s_check(pk: &SlhDsa128sPublicKey, msg: &[u8], sig: &[u8]) -> Result<()> {
+    verify_128s(msg, sig, pk).map_err(|_| CryptoError::AuthenticationFailed)
 }
 
 // ============================================================================
@@ -437,6 +450,137 @@ impl Ed448Falcon1024 {
             || ed448_check(ed448_pk, message, &sig.ed448_sig),
             || falcon1024_check(falcon_pk, message, &sig.falcon_sig),
         )
+    }
+}
+
+/// Ed448 + SLH-DSA-SHAKE-128s hybrid signature (both must verify).
+///
+/// The zero-lattice hybrid: classical Ed448 margin (~223-bit) plus
+/// hash-based post-quantum security, with no component resting on any
+/// lattice assumption. Intended for root-of-trust positions — release
+/// signing, vault root keys, high-value low-volume artifacts — where the
+/// ~8 KB signature and multi-second signing cost are irrelevant and the
+/// multi-decade verification horizon is the point. For high-volume
+/// operational signing, prefer [`Ed25519Falcon1024`].
+///
+/// Signing is offered in two modes, mirroring the `pqc::slhdsa` posture:
+/// deterministic (bit-reproducible artifacts) and hedged `OptRand`
+/// (fault/side-channel defense — the recommended production default).
+#[cfg(feature = "slh-dsa")]
+#[derive(Clone, Debug)]
+pub struct Ed448SlhDsa128s {
+    /// The Ed448 signature (114 bytes).
+    pub ed448_sig: Ed448Signature,
+    /// The SLH-DSA-SHAKE-128s signature (7,856 bytes).
+    pub slh_dsa_sig: Vec<u8>,
+}
+
+#[cfg(feature = "slh-dsa")]
+impl Ed448SlhDsa128s {
+    /// Fixed serialized size: Ed448 signature (114) ‖ SLH-DSA-128s signature (7,856).
+    pub const BYTE_SIZE: usize = 114 + slhdsa_sizes::SIGNATURE_128S;
+
+    /// Sign deterministically with both Ed448 and SLH-DSA-128s keys.
+    ///
+    /// # Panics
+    /// Panics if SLH-DSA signing fails (e.g. malformed private key).
+    /// Use [`Ed448SlhDsa128s::try_sign`] for a fallible variant.
+    pub fn sign(ed448_sk: &Ed448SigningKey, slh_sk: &SlhDsa128sPrivateKey, message: &[u8]) -> Self {
+        Self::try_sign(ed448_sk, slh_sk, message).expect("SLH-DSA signing failed")
+    }
+
+    /// Sign deterministically with both keys, returning an error on failure.
+    pub fn try_sign(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa128sPrivateKey,
+        message: &[u8],
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-128s-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            slh_dsa_sig: sign_128s(message, slh_sk)?,
+        })
+    }
+
+    /// Sign with hedged `OptRand` randomization on the SLH-DSA leg.
+    ///
+    /// # Panics
+    /// Panics if SLH-DSA signing fails. Use [`Ed448SlhDsa128s::try_sign_hedged`]
+    /// for a fallible variant.
+    pub fn sign_hedged<R: RngCore + CryptoRng>(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa128sPrivateKey,
+        message: &[u8],
+        rng: &mut R,
+    ) -> Self {
+        Self::try_sign_hedged(ed448_sk, slh_sk, message, rng).expect("SLH-DSA signing failed")
+    }
+
+    /// Sign with hedged `OptRand` randomization, returning an error on failure.
+    ///
+    /// The Ed448 leg remains deterministic (RFC 8032); only the SLH-DSA leg
+    /// randomizes. This is the recommended production signing mode per the
+    /// crate's hedged-signing posture.
+    pub fn try_sign_hedged<R: RngCore + CryptoRng>(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa128sPrivateKey,
+        message: &[u8],
+        rng: &mut R,
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-128s-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            slh_dsa_sig: sign_128s_hedged(message, slh_sk, rng)?,
+        })
+    }
+
+    /// Verify both signatures - both MUST be valid.
+    ///
+    /// The Ed448 leg is checked first: it is orders of magnitude cheaper
+    /// than SLH-DSA verification, so single-leg forgeries fail fast.
+    pub fn verify(
+        ed448_pk: &Ed448VerifyingKey,
+        slh_pk: &SlhDsa128sPublicKey,
+        message: &[u8],
+        sig: &Self,
+    ) -> Result<()> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-128s-v1", message);
+        let message = __hybrid_payload.as_slice();
+        both_must_verify(
+            || ed448_check(ed448_pk, message, &sig.ed448_sig),
+            || slhdsa128s_check(slh_pk, message, &sig.slh_dsa_sig),
+        )
+    }
+
+    /// Serialize as `ed448_sig (114) ‖ slh_dsa_sig (7,856)` — fixed-size,
+    /// length-prefix-free.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(Self::BYTE_SIZE);
+        out.extend_from_slice(&self.ed448_sig.to_bytes());
+        out.extend_from_slice(&self.slh_dsa_sig);
+        out
+    }
+
+    /// Decode exactly [`Ed448SlhDsa128s::BYTE_SIZE`] bytes; any other length
+    /// is refused.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        if bytes.len() != Self::BYTE_SIZE {
+            return Err(CryptoError::InvalidKey(format!(
+                "Ed448+SLH-DSA-128s hybrid signature must be {} bytes, got {}",
+                Self::BYTE_SIZE,
+                bytes.len()
+            )));
+        }
+        let mut ed_bytes = [0u8; 114];
+        ed_bytes.copy_from_slice(&bytes[..114]);
+        let ed448_sig = Ed448Signature::from_bytes(&ed_bytes)
+            .map_err(|e| CryptoError::InvalidKey(format!("invalid Ed448 component: {e}")))?;
+        Ok(Self {
+            ed448_sig,
+            slh_dsa_sig: bytes[114..].to_vec(),
+        })
     }
 }
 

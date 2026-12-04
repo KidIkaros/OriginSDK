@@ -3,7 +3,8 @@
 //! Single-call hybrid signing bundle — the canonical signing API.
 //!
 //! [`HybridSigningKeyBundle`] derives the Ed25519 + Falcon-1024 keypairs
-//! for the canonical hybrid from one master seed + domain string via
+//! for the canonical hybrid — and the Ed448 keypair used by zero-lattice
+//! archival constructions — from one master seed + domain string via
 //! HKDF-SHA3-256. Falcon-1024 keygen is expensive (~4s), so a bounded
 //! process-wide cache lives in [`super::cache`] and is reached through
 //! [`HybridSigningKeyBundle::from_seed_cached`].
@@ -37,8 +38,8 @@ pub struct HybridSigningKeyBundle {
     falcon1024: (FalconPrivateKey, FalconPublicKey),
     /// Reserved for future expansion (Falcon-512 hybrid family).
     falcon512: Option<(Falcon512PrivateKey, Falcon512PublicKey)>,
-    /// Reserved for future expansion (Ed448 hybrid family).
-    ed448: Option<(Ed448SigningKey, Ed448VerifyingKey)>,
+    /// Ed448 hybrid-family keypair, derived in lockstep with the canonical bundle.
+    ed448: (Ed448SigningKey, Ed448VerifyingKey),
     domain: String,
 }
 
@@ -46,8 +47,8 @@ impl std::fmt::Debug for HybridSigningKeyBundle {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // Surface `domain` (semi-public — used as a routing label, not a secret).
         // All key-bearing fields redact via `<redacted>`. The `Option` presence
-        // for `falcon512` / `ed448` is preserved as `None` vs `Some(<redacted>)` —
-        // these are reserved-family expansions and their presence is not a leak.
+        // for `falcon512` is preserved as `None` vs `Some(<redacted>)` —
+        // reserved-family presence is not a leak. Ed448 is always present.
         f.debug_struct("HybridSigningKeyBundle")
             .field("domain", &self.domain)
             .field("ed25519", &"<redacted>")
@@ -60,14 +61,7 @@ impl std::fmt::Debug for HybridSigningKeyBundle {
                     "None"
                 },
             )
-            .field(
-                "ed448",
-                &if self.ed448.is_some() {
-                    "Some(<redacted>)"
-                } else {
-                    "None"
-                },
-            )
+            .field("ed448", &"<redacted>")
             .finish()
     }
 }
@@ -102,11 +96,25 @@ impl HybridSigningKeyBundle {
             falcon_keygen(&falcon_seed).map_err(|e| CryptoError::Pqc(e.to_string()))?;
         falcon_seed.zeroize();
 
+        // Ed448 — derive the raw 57-byte RFC 8032 secret scalar input with the
+        // same seed+domain discipline. This is the zero-lattice archival-family
+        // counterpart to the operational Ed25519 leg.
+        let mut ed448_seed = [0u8; 57];
+        hkdf_sha3_256(
+            master_seed,
+            Some(b"hybrid-bundle"),
+            &[domain.as_bytes(), b"ed448"].concat(),
+            &mut ed448_seed,
+        )?;
+        let ed448_sk = Ed448SigningKey::from_bytes(&ed448_seed)?;
+        let ed448_pk = ed448_sk.verifying_key();
+        ed448_seed.zeroize();
+
         Ok(Self {
             ed25519: (ed25519_sk, ed25519_pk),
             falcon1024: (falcon1024_sk, falcon1024_pk),
             falcon512: None,
-            ed448: None,
+            ed448: (ed448_sk, ed448_pk),
             domain: domain.to_string(),
         })
     }
@@ -133,6 +141,16 @@ impl HybridSigningKeyBundle {
     /// Get the Falcon-1024 public key
     pub fn falcon1024_pk(&self) -> &FalconPublicKey {
         &self.falcon1024.1
+    }
+
+    /// Get the Ed448 signing key derived for zero-lattice archival constructions.
+    pub fn ed448_signing_key(&self) -> &Ed448SigningKey {
+        &self.ed448.0
+    }
+
+    /// Get the Ed448 public key derived for zero-lattice archival constructions.
+    pub fn ed448_pk(&self) -> &Ed448VerifyingKey {
+        &self.ed448.1
     }
 
     /// Get the domain this bundle was derived for

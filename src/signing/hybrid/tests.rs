@@ -223,6 +223,29 @@ fn test_hybrid_signing_key_bundle_basic() {
 }
 
 #[test]
+fn test_hybrid_signing_key_bundle_wires_ed448_slot() {
+    let seed = [42u8; 32];
+    let bundle = HybridSigningKeyBundle::from_seed(&seed, "test-domain").unwrap();
+
+    // The formerly reserved Ed448 slot is now real, domain-separated key material.
+    assert_ne!(bundle.ed448_pk().to_bytes(), [0u8; 57]);
+    let sig = bundle.ed448_signing_key().sign(b"ed448 slot test");
+    bundle.ed448_pk().verify(b"ed448 slot test", &sig).unwrap();
+}
+
+#[test]
+fn test_hybrid_signing_key_bundle_ed448_golden_vector() {
+    let seed = [42u8; 32];
+    let bundle = HybridSigningKeyBundle::from_seed(&seed, "test-domain").unwrap();
+    // Freeze the seed+domain derivation path: changing this value changes the
+    // zero-lattice archival identity derived from existing vault seeds.
+    assert_eq!(
+        hex::encode(bundle.ed448_pk().to_bytes()),
+        "fd89f953aa7f885b154967addb77af550d7a663106e7c9f4c280021a5a5b15d2c3a5abd6d73101879d874463ae5b77662aefe66635db13ee00"
+    );
+}
+
+#[test]
 fn test_hybrid_signing_key_bundle_deterministic() {
     let seed = [42u8; 32];
     let bundle1 = HybridSigningKeyBundle::from_seed(&seed, "domain1").unwrap();
@@ -238,6 +261,8 @@ fn test_hybrid_signing_key_bundle_deterministic() {
         bundle1.falcon1024_pk().as_bytes(),
         bundle2.falcon1024_pk().as_bytes()
     );
+    // Same seed + domain = same Ed448 key
+    assert_eq!(bundle1.ed448_pk().to_bytes(), bundle2.ed448_pk().to_bytes());
 }
 
 /// Regression test: Falcon key must also be domain-separated (not just Ed25519).
@@ -255,6 +280,11 @@ fn test_hybrid_signing_key_bundle_domain_separates_falcon() {
         bundle2.falcon1024_pk().as_bytes(),
         "Falcon key should differ between domains"
     );
+    assert_ne!(
+        bundle1.ed448_pk().to_bytes(),
+        bundle2.ed448_pk().to_bytes(),
+        "Ed448 key should differ between domains"
+    );
 }
 
 /// The cache must produce the same keys as the non-cached path.
@@ -269,6 +299,7 @@ fn test_hybrid_signing_key_bundle_cache_consistency() {
 
     assert_eq!(b1.ed25519_pk().to_bytes(), b2.ed25519_pk().to_bytes());
     assert_eq!(b1.falcon1024_pk().as_bytes(), b2.falcon1024_pk().as_bytes());
+    assert_eq!(b1.ed448_pk().to_bytes(), b2.ed448_pk().to_bytes());
 }
 
 /// Cached and non-cached paths must produce functionally identical bundles.

@@ -222,6 +222,14 @@ chain, for reviewers checking the posture rather than the code:
 4. Hedged `OptRand` signing is the recommended production mode, per the
    section-5 double-signing/fault-analysis posture.
 
+5. Both FIPS 205 parameter sets are exposed as separate constructions
+   (`Ed448SlhDsa128s` `0x0507`, `Ed448SlhDsa128f` `0x0508`). The f/s
+   tradeoff is performance-only — measured on the reference machine: ~10×
+   signing speed for ~2.2× signature size and ~6× slower verification —
+   so the choice is positional (128s for root-of-trust; 128f where signing
+   frequency matters), never a security compromise. Wire formats are
+   fixed-size and mutually non-interoperable by length.
+
 This is also the documented answer to a natural reviewer question — "if
 you distrust lattice signatures for long horizons, what do you sign roots
 with?" — asked before it arrives.

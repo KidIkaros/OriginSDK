@@ -413,6 +413,24 @@
       "type": "cryptographic-asset"
     },
     {
+      "bom-ref": "algorithm/0x0508",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "signature"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "custom composition of external primitives",
+      "name": "Ed448+SLH-DSA-128f",
+      "type": "cryptographic-asset"
+    },
+    {
       "bom-ref": "algorithm/0x0601",
       "cryptoProperties": {
         "algorithmProperties": {

@@ -127,6 +127,8 @@ criterion defaults except reduced sample sizes on multi-second operations
 | `zero-lattice/hybrid-sign-deterministic` | 1.29 s | dominated entirely by SLH-DSA (ed448 leg is 0.05% of cost) |
 | `zero-lattice/hybrid-sign-hedged` | 1.34 s | hedging within noise of deterministic |
 | `zero-lattice/hybrid-verify` | 2.77 ms | ed448 (1.52 ms) + slh-dsa-128s (1.30 ms) — the classical leg is the larger half |
+| `zero-lattice/hybrid-128f-sign-deterministic` | 58.3 ms | ~22× faster than 128s signing — the f/s tradeoff measured end-to-end |
+| `zero-lattice/hybrid-128f-verify` | 5.11 ms | ~1.8× slower than 128s verification; signatures 17,202 vs 7,970 bytes |
 
 Corrections to prior documentation: the `benches/README` expectation table
 listed SLH-DSA-128s signing at ~50 ms — off by ~27× against measurement.

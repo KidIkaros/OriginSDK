@@ -782,6 +782,34 @@ fn benchmark_zero_lattice(c: &mut Criterion) {
         })
     });
 
+    // ── 128f fast-signing variant (uses the default 128f key types) ──
+    use origin_crypto_sdk::signing::hybrid::Ed448SlhDsa128f;
+    let (slh_pk_f, slh_sk_f) = slhdsa::generate_keypair_from_seed(&seed).unwrap();
+
+    // 128f signing is ~130 ms — standard sampling applies.
+    group.sample_size(30);
+    group.measurement_time(Duration::from_secs(10));
+    group.bench_function("hybrid-128f-sign-deterministic", |b| {
+        b.iter(|| {
+            Ed448SlhDsa128f::sign(black_box(&ed_sk), black_box(&slh_sk_f), black_box(message))
+        })
+    });
+
+    let hybrid_sig_f = Ed448SlhDsa128f::sign(&ed_sk, &slh_sk_f, message);
+    group.sample_size(50);
+    group.measurement_time(Duration::from_secs(10));
+    group.bench_function("hybrid-128f-verify", |b| {
+        b.iter(|| {
+            Ed448SlhDsa128f::verify(
+                black_box(&ed_pk),
+                black_box(&slh_pk_f),
+                black_box(message),
+                black_box(&hybrid_sig_f),
+            )
+            .is_ok()
+        })
+    });
+
     group.finish();
 }
 

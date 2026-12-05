@@ -1,6 +1,6 @@
 # Stability & Evidence Tiers
 
-**Version:** 0.7.3 · **Status of independent audit:** not yet commissioned —
+**Version:** 0.13.0 · **Status of independent audit:** not yet commissioned —
 see `AUDIT_PACKAGE.md` for the prepared review package.
 
 Production use of cryptographic software is a risk decision. This document
@@ -48,6 +48,12 @@ Each component is assigned an evidence tier:
   risk: design-level and implementation-level flaws no internal process can
   exclude. **These components are what the external review is for.**
 
+Pre-1.0 upstream cryptographic implementations are conservatively grouped
+with Tier C until independent implementation evidence is documented, even
+when the underlying algorithm is standardized. That is a statement about the
+implementation evidence available to this SDK, not a claim that the upstream
+design is custom or weak.
+
 ## Component matrix
 
 | Component | Tier | Evidence | Residual risk notes |
@@ -61,7 +67,12 @@ Each component is assigned an evidence tier:
 | secp256k1 arithmetic | A | `k256` — fiat-crypto, CT by construction | — |
 | NTRU Prime (sntrup761) | B | 100/100 design-team reference KAT byte-exact (`tests/ntru_prime_kat.rs`), CT review, timing tests, fuzz targets | custom implementation; expert review pending |
 | Native ChaCha20 / Poly1305 | B | RFC 8439 test vectors in-crate | custom implementation of a standard algorithm |
-| Hybrid signing | C | golden vectors, rigorous/adversarial/security test files, proptest | novel composition — internal separability audit in `docs/AUDIT-NOTE-hybrid-combiner.md` (finding H-1 open); external review pending |
+| Hybrid signing (Ed25519/Ed448 + Falcon) | C | golden vectors, rigorous/adversarial/security test files, proptest | novel composition — H-1 wire-format remediation shipped in 0.8.0; external review pending |
+| Ed448 | C | upstream `ed448-goldilocks` implementation exercised through roundtrip, wrong-key/tamper, and format-golden tests | upstream implementation is pre-release; no independent SDK-level review |
+| Zero-lattice hybrid signing (Ed448 + SLH-DSA-128s/128f) | C | 20 integration tests, fixed-size serialization and single-leg forgery rejection suites | novel composition introduced in 0.12.0/0.13.0; external review pending |
+| SLH-DSA-128f/128s | C | upstream `slh-dsa` implementation exercised through deterministic, wrong-key/tamper, size, and hedged-mode integration tests | optional pre-release RustCrypto dependency; no independent SDK-level review |
+| HQC-128 / hybrid KEM suites `0x0004`/`0x0006` | C | upstream `hqc-kem` implementation, deterministic/random roundtrips, implicit-rejection and frozen hybrid-combiner vectors | optional pre-release RustCrypto dependency plus custom combiner; external review pending |
+| ML-KEM-768 / hybrid KEM suites `0x0002`/`0x0003` | C | upstream `ml-kem` implementation exercised through hybrid roundtrip and frozen-vector tests | optional pre-1.0 RustCrypto dependency plus custom combiner; external review pending |
 | Ed41417 (Curve41417) ECC | C | internal test vectors | custom ECC — highest-risk component in the crate |
 | EC-Schnorr composition | C | Fiat-Shamir over audited `k256` arithmetic | composition itself unreviewed |
 | ChaCha20-DRBG | C | statistical validation, entropy tests | custom DRBG construction |
@@ -73,9 +84,10 @@ Each component is assigned an evidence tier:
 
 ## Process evidence
 
-- 518 library tests + integration/proptest/fuzz-like/adversarial/timing
+- Hundreds of library tests plus integration/proptest/fuzz-like/adversarial/timing
   suites, all green
-- 22 CI jobs: fmt, clippy, docs, MSRV, sanitizers, fuzz smoke (60s/target)
+- CI covers fmt, clippy, docs, MSRV, sanitizers, and fuzz smoke; exact job count
+  is defined by `.github/workflows/`, not this document
 - Constant-time review (Phase 12.1) complete: all `CT-REVIEW` marks swept,
   timing tests for NTRU Prime encapsulate/decapsulate
 - Wire formats pinned by golden-vector tests; algorithm IDs versioned
@@ -102,7 +114,7 @@ A CycloneDX 1.6 Cryptographic Bill of Materials is generated from the
 cargo run --bin cbom > cbom.json
 ```
 
-All 34 algorithm assets are classified by primitive, implementation platform,
+All 44 algorithm assets are classified by primitive, implementation platform,
 execution environment, and provenance (custom vs external). A unit test pins
 the inventory count so new variants cannot ship without CBOM coverage. (For
 context: none of the seven PQC libraries audited in arXiv:2605.17061 shipped

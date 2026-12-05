@@ -129,7 +129,7 @@ If you discover a security vulnerability, please report it privately to the repo
 
 1. Report the vulnerability privately via the repository's security advisories
    page (GitHub Security Advisories) or direct contact with maintainers.
-2. Maintainiers will acknowledge receipt within 72 hours and provide an
+2. Maintainers will acknowledge receipt within 72 hours and provide an
    initial assessment within 7 days.
 3. A fix or mitigation will be developed and coordinated disclosure scheduled.
 4. The reporter will be credited unless they prefer to remain anonymous.
@@ -148,7 +148,7 @@ cryptographic primitives:
 | `chacha20poly1305` | `=0.10.1` | Stable API; 0.11 has breaking changes |
 | `argon2` | `=0.5.3` | Matches password-hash traits used internally |
 | `sha2` | `=0.10.8` | Compatible with Digest trait usage |
-| `rand` | `=0.8.5` | Intentionally pinned to avoid getrandom 0.3 migration |
+| `rand` | `=0.8.7` | Security-fixed 0.8 line while avoiding the getrandom 0.3 migration in rand 0.9 |
 | `unicode-normalization` | `=0.1.25` | NFKC canonical-form checks; input-validation dep |
 
 ### Update cadence

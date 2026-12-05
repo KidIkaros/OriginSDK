@@ -22,8 +22,8 @@ let sig = bundle.sign_hybrid(b"sign this");
 
 Post-quantum security estimates keep moving *downward* — and the 2026 literature now includes subexponential classical attacks across the lattice design family (asymptotic, not yet practical — see [`docs/RESEARCH-NOTE-cryptanalysis-evidence.md`](docs/RESEARCH-NOTE-cryptanalysis-evidence.md)). Betting any system on a single assumption family is the monoculture risk. Origin's answer is structural, not selective:
 
-- **Signatures**: Ed25519 + Falcon AND-composed — a break of either alone breaks nothing
-- **KEMs**: X25519 + NTRU Prime (+ optional ML-KEM-768) hybrid encapsulation
+- **Signatures**: Ed25519 + Falcon AND-composed for operational signing — a break of either alone breaks nothing; Ed448 + SLH-DSA-128s is available for zero-lattice archival/root-of-trust positions
+- **KEMs**: X25519 + NTRU Prime hybrid encapsulation, with optional ML-KEM-768 or HQC-128 diversity suites
 - **Domain-separated composition**: hybrid component signatures are cryptographically non-extractable — they cannot be replayed as standalone signatures (H-1 class, test-guarded)
 - **Deterministic where it matters**: EdDSA-style deterministic Schnorr nonces eliminate the RNG-failure key-recovery attack class
 
@@ -31,11 +31,11 @@ Post-quantum security estimates keep moving *downward* — and the 2026 literatu
 
 | Category | Primitives | Recommended |
 |----------|-----------|-------------|
-| **Signatures** | Ed25519, Falcon-512/1024, SLH-DSA, Ed448, Ed41417 | Hybrid (Ed25519 + Falcon-1024) |
+| **Signatures** | Ed25519, Falcon-512/1024, SLH-DSA, Ed448, Ed41417 | Hybrid Ed25519 + Falcon-1024 operational; Ed448 + SLH-DSA-128s zero-lattice archival |
 | **Encryption** | XChaCha20-Poly1305, ChaCha20-BLAKE3, Serpent CBC, **ChaCha40** (512-bit key) | ChaCha20-BLAKE3 (committing AEAD) |
 | **KDF** | Argon2id, HKDF-SHA3-256/512, HMAC-SHA3-256 | Argon2id for passwords, HKDF for derivation |
 | **Hashing** | BLAKE3, SHA3-256/512, SHAKE128/256, Skein-512/1024 | BLAKE3 or SHA3-256 |
-| **PQC KEM** | NTRU Prime (sntrup761), ML-KEM-768, hybrid X25519+sntrup761 | Hybrid KEM (`kem::hybrid`) |
+| **PQC KEM** | NTRU Prime (sntrup761), ML-KEM-768, HQC-128, hybrid X25519+sntrup761 diversity suites | Hybrid KEM (`kem::hybrid`; Suite `0x0006` preferred where HQC is enabled) |
 | **Utilities** | ChaCha20-DRBG, seed hierarchy, Reed-Solomon, OTP/TOTP, entropy analysis | — |
 | **Recovery** | Unicode-codepoint recovery phrases (NOT BIP-39 compatible) | 12/24-word, SHA-3-256 checksum |
 
@@ -47,7 +47,7 @@ Most crypto libraries say "don't use in production" or nothing at all. Origin pu
 |------|---------|-----------|
 | **A** | Externally validated implementations | AEAD crates, Argon2id, Ed25519/X25519, SHA-2/3, Falcon (`falcon-rs`), `k256` |
 | **B** | Custom implementations, reference-vector proven | NTRU Prime (100/100 design-team KAT byte-exact), native ChaCha20/Poly1305 (RFC 8439) — internal constant-time review complete |
-| **C** | Custom constructions, internal evidence only | hybrid composition, Ed41417, EC-Schnorr, DRBG, formats, sharding |
+| **C** | Custom constructions, internal evidence only | hybrid composition (including zero-lattice), Ed41417, EC-Schnorr, DRBG, formats, sharding |
 
 **What this means for you**: Tier A deployment carries mainstream-equivalent risk. Tier C is the design core — novel, internally reviewed, and **not yet independently audited** (the audit package in [`AUDIT_PACKAGE.md`](AUDIT_PACKAGE.md) is prepared for exactly that engagement). If you deploy Tier C against real secrets today, you are the reviewer of last resort.
 
@@ -59,14 +59,16 @@ Full per-component matrix: **[STABILITY.md](STABILITY.md)** · Wire formats are 
 
 ```toml
 [dependencies]
-origin-crypto-sdk = "0.7"
+origin-crypto-sdk = { git = "https://github.com/KidIkaros/OriginSDK.git", tag = "v0.13.0" }
 
 # minimal: no parallel, no optional PQC
-# origin-crypto-sdk = { version = "0.7", default-features = false }
+# origin-crypto-sdk = { git = "https://github.com/KidIkaros/OriginSDK.git", tag = "v0.13.0", default-features = false }
 
 # with hash-based + lattice signature alternatives
-# origin-crypto-sdk = { version = "0.7", features = ["slh-dsa"] }
+# origin-crypto-sdk = { git = "https://github.com/KidIkaros/OriginSDK.git", tag = "v0.13.0", features = ["slh-dsa"] }
 ```
+
+The signed release train is published as git tags/source artifacts. As of 2026-12-04, the crates.io registry line lags behind it and does not include the 0.11–0.13 zero-lattice work.
 
 Two layers for signing:
 
@@ -88,6 +90,30 @@ cargo run --example hybrid_sign
 cargo run --example encrypt_file
 cargo run --example seed_tree
 ```
+
+## Verifying signed releases
+
+GitHub releases `v0.11.0` and later carry `release-manifest.json`,
+`release-manifest.osig`, and `SHA256SUMS` beside the source tarball. The
+trust anchor is [`RELEASE-KEYS.md`](RELEASE-KEYS.md): verify its root
+fingerprint and genesis hash through an independent channel before first use.
+With `origin-notary` available (from `KidIkaros/origin-envelope`) and this
+repository checked out, place the source tarball, `SHA256SUMS`,
+`release-manifest.json`, and `release-manifest.osig` in one directory and run:
+
+```bash
+origin-notary release-verify release-manifest.json \
+  --pubkey <repo>/root.pubkey.json \
+  --chain --grant <repo>/grants/grant-2026-12.json \
+  --op-pubkey <repo>/grants/op-2026-12.pubkey.json \
+  --require-log-entry --log-chain <repo>/release-chain \
+  --files .
+```
+
+A green result proves the root-pinned grant chain, the operational signature,
+artifact digests, and inclusion of the manifest hash in the append-only
+attestation chain. Exit 2 means artifact drift: do not trust the artifact set
+even though the signature chain is valid.
 
 ## Highlights
 
@@ -117,7 +143,7 @@ For users facing legal compulsion or physical coercion: **no duress/self-destruc
 
 ```
 signing::    Ed25519, Falcon, SLH-DSA + hybrid composition
-kem::        X25519, NTRU Prime, ML-KEM + hybrid KEM combiner
+kem::        X25519, NTRU Prime, ML-KEM/HQC + hybrid KEM combiners
 aead::       XChaCha20-Poly1305, Serpent CBC, streaming
 pqc::        raw primitives: falcon512/1024, ed448, curve41417, ntru_prime, slhdsa
 seed::       hierarchical seed derivation          recovery::  Unicode phrase codec

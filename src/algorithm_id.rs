@@ -116,6 +116,10 @@ pub enum AlgorithmId {
     Hqc128 = 0x0607,
     /// Tri-hybrid post-lattice KEM: X25519 + sntrup761 + HQC-128 (Suite 0x0004)
     X25519NtruPrimeHqc128 = 0x0608,
+    /// RFC 9496 decaf448 prime-order group & Diffie-Hellman key agreement
+    Decaf448 = 0x0609,
+    /// Tri-hybrid post-lattice KEM: decaf448 + sntrup761 + HQC-128 (Suite 0x0007)
+    Decaf448NtruPrimeHqc128 = 0x060A,
 
     // ── Custom & interop curves (0x07xx) ───────────────────────────────
     /// Curve41417 (Ed41417)
@@ -206,6 +210,8 @@ impl AlgorithmId {
             Self::X25519NtruPrimeMlKem768 => "X25519+sntrup761+ML-KEM-768",
             Self::Hqc128 => "HQC-128",
             Self::X25519NtruPrimeHqc128 => "X25519+sntrup761+HQC-128",
+            Self::Decaf448 => "decaf448",
+            Self::Decaf448NtruPrimeHqc128 => "decaf448+sntrup761+HQC-128",
             Self::Ed41417 => "Ed41417 (Curve41417)",
             Self::Secp256k1 => "secp256k1",
             Self::Secp256r1 => "secp256r1 (P-256)",
@@ -249,6 +255,7 @@ impl AlgorithmId {
                 | Self::X25519MlKem768
                 | Self::X25519NtruPrimeMlKem768
                 | Self::X25519NtruPrimeHqc128
+                | Self::Decaf448NtruPrimeHqc128
         )
     }
 
@@ -304,8 +311,9 @@ impl AlgorithmId {
             | Self::X25519NtruPrime
             | Self::X25519MlKem768
             | Self::X25519NtruPrimeMlKem768
-            | Self::X25519NtruPrimeHqc128 => "kem",
-            Self::X25519 => "key-agreement",
+            | Self::X25519NtruPrimeHqc128
+            | Self::Decaf448NtruPrimeHqc128 => "kem",
+            Self::X25519 | Self::Decaf448 => "key-agreement",
             Self::Secp256k1 => "signature",
             Self::ChaCha20Drbg => "drbg",
             Self::Poly1305 | Self::SipHash | Self::HmacSha3_256 => "mac",
@@ -346,11 +354,13 @@ impl AlgorithmId {
             Self::Ed448SlhDsa128f => (SecurityDomain::Signature, 400),
             // KEM / Key agreement
             Self::X25519 => (SecurityDomain::Kem, 100),
+            Self::Decaf448 => (SecurityDomain::Kem, 150),
             Self::NtruPrime | Self::MlKem768 | Self::Hqc128 => (SecurityDomain::Kem, 200),
             Self::X25519NtruPrime | Self::X25519MlKem768 => (SecurityDomain::Kem, 300),
             Self::X25519NtruPrimeMlKem768 => (SecurityDomain::Kem, 400),
             // Three distinct mathematical foundations (ECC + non-cyclotomic lattice + code-based)
             Self::X25519NtruPrimeHqc128 => (SecurityDomain::Kem, 450),
+            Self::Decaf448NtruPrimeHqc128 => (SecurityDomain::Kem, 500),
             // DRBG
             Self::ChaCha20Drbg => (SecurityDomain::Drbg, 100),
             // MAC
@@ -426,6 +436,8 @@ pub const ALL_ALGORITHM_IDS: &[AlgorithmId] = &[
     AlgorithmId::X25519NtruPrimeMlKem768,
     AlgorithmId::Hqc128,
     AlgorithmId::X25519NtruPrimeHqc128,
+    AlgorithmId::Decaf448,
+    AlgorithmId::Decaf448NtruPrimeHqc128,
     AlgorithmId::Ed41417,
     AlgorithmId::Secp256k1,
     AlgorithmId::Secp256r1,

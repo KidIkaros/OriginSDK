@@ -1,0 +1,392 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! RFC 9496 `decaf448` prime-order group and Diffie-Hellman key agreement —
+//! `algorithm_id 0x0609`.
+//!
+//! `decaf448` constructs a prime-order group of order
+//! $\ell = 2^{446} - 13818066809895115352007386748515426880336692474882178609894523903805$
+//! over the cofactor-4 Curve448/Edwards448 curve (RFC 9496). Every compressed
+//! 56-byte point has a unique canonical encoding, and [`Decaf448Point::from_bytes`]
+//! rejects non-canonical inputs on decode.
+//!
+//! This module exposes both:
+//!
+//! - **Prime-order group primitives** ([`Decaf448Scalar`], [`Decaf448Point`]) with
+//!   canonical serialization, wide modular reduction, and RFC 9380 hash-to-group
+//!   mapping for higher-level constructions (PAKEs, VOPRFs, stealth addresses,
+//!   threshold signatures).
+//! - **Diffie-Hellman key agreement** ([`Decaf448KeyPair`], [`Decaf448PublicKey`],
+//!   [`Decaf448SharedSecret`]) rejecting the identity element and returning a
+//!   56-byte compressed group element. Pass the shared secret through a
+//!   domain-separated KDF before using it as key material.
+
+use ed448_goldilocks::{
+    CompressedDecaf, DecafPoint, DecafScalar, DecafScalarBytes, WideDecafScalarBytes,
+};
+use subtle::ConstantTimeEq;
+
+use crate::error::{CryptoError, Result};
+use crate::internal::zeroize::Zeroize;
+
+/// Size of a canonical `decaf448` scalar in bytes.
+pub const SECRET_KEY_SIZE: usize = 56;
+/// Size of a canonical compressed `decaf448` point in bytes.
+pub const PUBLIC_KEY_SIZE: usize = 56;
+/// Size of a `decaf448` Diffie-Hellman shared secret in bytes.
+pub const SHARED_SECRET_SIZE: usize = 56;
+/// Size of uniform byte input required for wide scalar reduction or RFC 9380 hash-to-group.
+pub const UNIFORM_BYTES_SIZE: usize = 112;
+
+/// The algorithm identifier reported by this surface.
+pub const ALGORITHM_ID: crate::algorithm_id::AlgorithmId =
+    crate::algorithm_id::AlgorithmId::Decaf448;
+
+/// Domain string for HKDF-BLAKE3 wide scalar derivation from a master seed.
+const DERIVATION_DOMAIN: &[u8] = b"origin-crypto-sdk:decaf448:v1";
+/// Info label for RFC 9380 uniform-byte expansion in [`Decaf448Point::hash_to_point`].
+const HASH_TO_GROUP_INFO: &[u8] = b"origin-crypto-sdk:decaf448:hash-to-group:v1";
+
+// ============================================================================
+// Scalar
+// ============================================================================
+
+/// A canonical scalar in the `decaf448` prime-order scalar field ($\mathbb{Z}_\ell$).
+///
+/// Stored as canonical 56-byte little-endian bytes and zeroized on drop.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Decaf448Scalar([u8; SECRET_KEY_SIZE]);
+
+impl Decaf448Scalar {
+    fn to_inner(&self) -> DecafScalar {
+        let repr = DecafScalarBytes::from(self.0);
+        Option::from(DecafScalar::from_canonical_bytes(&repr)).unwrap_or(DecafScalar::ZERO)
+    }
+
+    fn from_inner(mut s: DecafScalar) -> Self {
+        let bytes = s.to_bytes();
+        s = DecafScalar::ZERO;
+        let _ = s;
+        Self(bytes)
+    }
+
+    /// Parse a strictly canonical 56-byte little-endian scalar ($< \ell$).
+    pub fn from_canonical_bytes(bytes: &[u8; SECRET_KEY_SIZE]) -> Result<Self> {
+        let repr = DecafScalarBytes::from(*bytes);
+        let scalar: Option<DecafScalar> = DecafScalar::from_canonical_bytes(&repr).into();
+        let scalar = scalar.ok_or_else(|| {
+            CryptoError::InvalidKey("decaf448 scalar is not canonical (< l)".to_string())
+        })?;
+        Ok(Self::from_inner(scalar))
+    }
+
+    /// Reduce a 112-byte little-endian integer modulo the prime group order $\ell$.
+    pub fn from_bytes_mod_order_wide(uniform: &[u8; UNIFORM_BYTES_SIZE]) -> Self {
+        let wide = WideDecafScalarBytes::from(*uniform);
+        let scalar = DecafScalar::from_bytes_mod_order_wide(&wide);
+        Self::from_inner(scalar)
+    }
+
+    /// Sample a non-zero scalar uniformly from the OS CSPRNG via 112-byte wide reduction.
+    pub fn generate() -> Result<Self> {
+        let mut uniform = [0u8; UNIFORM_BYTES_SIZE];
+        crate::fill_random(&mut uniform)?;
+        let scalar = Self::from_bytes_mod_order_wide(&uniform);
+        uniform.zeroize();
+        if scalar.is_zero() {
+            return Err(CryptoError::InvalidKey(
+                "decaf448 sampled scalar is zero".to_string(),
+            ));
+        }
+        Ok(scalar)
+    }
+
+    /// Deterministically derive a non-zero scalar from `seed` and `domain` via
+    /// HKDF-BLAKE3 wide expansion (`112` bytes reduced mod $\ell$).
+    pub fn from_seed(seed: &[u8], domain: &str) -> Result<Self> {
+        if seed.is_empty() {
+            return Err(CryptoError::InvalidParameter(
+                "decaf448 seed is empty".to_string(),
+            ));
+        }
+        let mut uniform = [0u8; UNIFORM_BYTES_SIZE];
+        crate::kdf::hkdf::hkdf_blake3(
+            seed,
+            Some(DERIVATION_DOMAIN),
+            &[domain.as_bytes(), DERIVATION_DOMAIN].concat(),
+            &mut uniform,
+        )
+        .map_err(|e| CryptoError::Kdf(format!("decaf448 seed derivation failed: {e}")))?;
+        let scalar = Self::from_bytes_mod_order_wide(&uniform);
+        uniform.zeroize();
+        if scalar.is_zero() {
+            return Err(CryptoError::InvalidKey(
+                "decaf448 derived scalar is zero".to_string(),
+            ));
+        }
+        Ok(scalar)
+    }
+
+    /// Returns `true` if this scalar equals zero modulo $\ell$.
+    pub fn is_zero(&self) -> bool {
+        bool::from(self.0.ct_eq(&[0u8; SECRET_KEY_SIZE]))
+    }
+
+    /// Canonical 56-byte little-endian scalar encoding.
+    pub fn to_bytes(&self) -> [u8; SECRET_KEY_SIZE] {
+        self.0
+    }
+
+    /// Scalar addition modulo $\ell$.
+    pub fn add(&self, other: &Self) -> Self {
+        Self::from_inner(self.to_inner() + other.to_inner())
+    }
+
+    /// Scalar subtraction modulo $\ell$.
+    pub fn sub(&self, other: &Self) -> Self {
+        Self::from_inner(self.to_inner() - other.to_inner())
+    }
+
+    /// Scalar multiplication modulo $\ell$.
+    pub fn mul(&self, other: &Self) -> Self {
+        Self::from_inner(self.to_inner() * other.to_inner())
+    }
+
+    /// Multiplicative inverse modulo $\ell$, failing closed if `self` is zero.
+    pub fn invert(&self) -> Result<Self> {
+        if self.is_zero() {
+            return Err(CryptoError::InvalidParameter(
+                "cannot invert zero decaf448 scalar".to_string(),
+            ));
+        }
+        Ok(Self::from_inner(self.to_inner().invert()))
+    }
+}
+
+impl Drop for Decaf448Scalar {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+impl std::fmt::Debug for Decaf448Scalar {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Decaf448Scalar").finish_non_exhaustive()
+    }
+}
+
+// ============================================================================
+// Point (Prime-order group element)
+// ============================================================================
+
+/// An element of the RFC 9496 `decaf448` prime-order group.
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub struct Decaf448Point(DecafPoint);
+
+impl Decaf448Point {
+    /// Standard RFC 9496 `decaf448` basepoint generator.
+    pub fn generator() -> Self {
+        Self(DecafPoint::GENERATOR)
+    }
+
+    /// The `decaf448` identity element.
+    pub fn identity() -> Self {
+        Self(DecafPoint::IDENTITY)
+    }
+
+    /// Returns `true` if `self` is the identity element.
+    pub fn is_identity(&self) -> bool {
+        bool::from(self.0.is_identity())
+    }
+
+    /// Decode and validate a canonical 56-byte compressed `decaf448` point.
+    ///
+    /// Rejects non-canonical byte encodings per RFC 9496 §4.3.1.
+    pub fn from_bytes(bytes: &[u8; PUBLIC_KEY_SIZE]) -> Result<Self> {
+        let compressed = CompressedDecaf(*bytes);
+        let pt: Option<DecafPoint> = compressed.decompress().into();
+        pt.map(Self).ok_or_else(|| {
+            CryptoError::InvalidKey("invalid or non-canonical decaf448 point".to_string())
+        })
+    }
+
+    /// Encode this point into its unique canonical 56-byte representation.
+    pub fn to_bytes(&self) -> [u8; PUBLIC_KEY_SIZE] {
+        self.0.compress().0
+    }
+
+    /// RFC 9380 `map_to_curve_decaf448` over 112 uniform bytes.
+    pub fn from_uniform_bytes(bytes: &[u8; UNIFORM_BYTES_SIZE]) -> Self {
+        Self(DecafPoint::from_uniform_bytes(bytes))
+    }
+
+    /// Hash arbitrary `domain` and `data` into a uniformly distributed group point
+    /// via HKDF-SHA3-512 + RFC 9380 `decaf448_map`.
+    pub fn hash_to_point(domain: &[u8], data: &[u8]) -> Result<Self> {
+        let mut uniform = [0u8; UNIFORM_BYTES_SIZE];
+        crate::kdf::hkdf::hkdf_sha3_512(data, Some(domain), HASH_TO_GROUP_INFO, &mut uniform)?;
+        Ok(Self::from_uniform_bytes(&uniform))
+    }
+
+    /// Group addition.
+    pub fn add(&self, other: &Self) -> Self {
+        Self(self.0.add(&other.0))
+    }
+
+    /// Group subtraction.
+    pub fn sub(&self, other: &Self) -> Self {
+        Self(self.0.sub(&other.0))
+    }
+
+    /// Constant-time scalar multiplication (`scalar * self`).
+    pub fn mul_scalar(&self, scalar: &Decaf448Scalar) -> Self {
+        let inner = scalar.to_inner();
+        Self(self.0 * inner)
+    }
+}
+
+impl std::fmt::Debug for Decaf448Point {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Decaf448Point")
+            .field(&"56-byte point")
+            .finish()
+    }
+}
+
+// ============================================================================
+// Key agreement surface
+// ============================================================================
+
+/// A validated non-identity `decaf448` public key (56 canonical bytes).
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Decaf448PublicKey([u8; PUBLIC_KEY_SIZE]);
+
+impl Decaf448PublicKey {
+    /// Validate canonical encoding and reject the identity element.
+    pub fn from_bytes(bytes: [u8; PUBLIC_KEY_SIZE]) -> Result<Self> {
+        let pt = Decaf448Point::from_bytes(&bytes)?;
+        if pt.is_identity() {
+            return Err(CryptoError::InvalidKey(
+                "decaf448 public key cannot be the identity element".to_string(),
+            ));
+        }
+        Ok(Self(bytes))
+    }
+
+    /// Canonical 56-byte compressed point encoding.
+    pub fn as_bytes(&self) -> &[u8; PUBLIC_KEY_SIZE] {
+        &self.0
+    }
+
+    /// Decode back into a [`Decaf448Point`].
+    pub fn to_point(&self) -> Result<Decaf448Point> {
+        Decaf448Point::from_bytes(&self.0)
+    }
+}
+
+impl std::fmt::Debug for Decaf448PublicKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Decaf448PublicKey")
+            .field(&"56-byte key")
+            .finish()
+    }
+}
+
+/// A `decaf448` Diffie-Hellman key pair: canonical scalar + derived public key.
+///
+/// The secret scalar zeroizes on drop.
+#[derive(Clone)]
+pub struct Decaf448KeyPair {
+    secret: Decaf448Scalar,
+    public: Decaf448PublicKey,
+}
+
+impl Decaf448KeyPair {
+    fn from_scalar(secret: Decaf448Scalar) -> Result<Self> {
+        if secret.is_zero() {
+            return Err(CryptoError::InvalidKey(
+                "decaf448 secret scalar is zero".to_string(),
+            ));
+        }
+        let point = Decaf448Point::generator().mul_scalar(&secret);
+        let public = Decaf448PublicKey::from_bytes(point.to_bytes())?;
+        Ok(Self { secret, public })
+    }
+
+    /// Generate a fresh key pair from the OS CSPRNG.
+    pub fn generate() -> Result<Self> {
+        let secret = Decaf448Scalar::generate()?;
+        Self::from_scalar(secret)
+    }
+
+    /// Construct from a canonical 56-byte secret scalar.
+    pub fn from_secret_key(secret: &[u8; SECRET_KEY_SIZE]) -> Result<Self> {
+        let scalar = Decaf448Scalar::from_canonical_bytes(secret)?;
+        Self::from_scalar(scalar)
+    }
+
+    /// Reduce 112 uniform bytes modulo the prime group order $\ell$ and derive the key pair.
+    pub fn from_wide_bytes(uniform: &[u8; UNIFORM_BYTES_SIZE]) -> Result<Self> {
+        let scalar = Decaf448Scalar::from_bytes_mod_order_wide(uniform);
+        Self::from_scalar(scalar)
+    }
+
+    /// Deterministically derive a key pair from a master seed and domain string.
+    pub fn from_seed(seed: &[u8], domain: &str) -> Result<Self> {
+        let scalar = Decaf448Scalar::from_seed(seed, domain)?;
+        Self::from_scalar(scalar)
+    }
+
+    /// Derived public key.
+    pub fn public_key(&self) -> Decaf448PublicKey {
+        self.public
+    }
+
+    /// Canonical 56-byte secret scalar encoding (handle with care).
+    pub fn secret_key_bytes(&self) -> [u8; SECRET_KEY_SIZE] {
+        self.secret.to_bytes()
+    }
+
+    /// Compute the shared secret against `peer_public`, rejecting identity outputs.
+    pub fn diffie_hellman(&self, peer_public: &Decaf448PublicKey) -> Result<Decaf448SharedSecret> {
+        let peer_pt = peer_public.to_point()?;
+        let shared = peer_pt.mul_scalar(&self.secret);
+        if shared.is_identity() {
+            return Err(CryptoError::InvalidKey(
+                "decaf448 shared secret is the identity element".to_string(),
+            ));
+        }
+        Ok(Decaf448SharedSecret(shared.to_bytes()))
+    }
+}
+
+impl std::fmt::Debug for Decaf448KeyPair {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Decaf448KeyPair").finish_non_exhaustive()
+    }
+}
+
+/// The 56-byte `decaf448` Diffie-Hellman shared secret.
+///
+/// Feed it through a domain-separated KDF before using it as key material. Zeroizes on drop.
+#[derive(Clone)]
+pub struct Decaf448SharedSecret([u8; SHARED_SECRET_SIZE]);
+
+impl Decaf448SharedSecret {
+    /// Canonical 56-byte compressed point representation.
+    pub fn as_bytes(&self) -> &[u8; SHARED_SECRET_SIZE] {
+        &self.0
+    }
+}
+
+impl Drop for Decaf448SharedSecret {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+impl std::fmt::Debug for Decaf448SharedSecret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Decaf448SharedSecret")
+            .finish_non_exhaustive()
+    }
+}

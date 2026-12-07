@@ -469,4 +469,33 @@ mod tests {
             assert_eq!(ss1, ss2, "Roundtrip must produce matching shared secrets");
         }
     }
+
+    #[test]
+    fn test_modq_and_mod3_freeze_exhaustive_deferred_range() {
+        fn centered_mod(a: i32, q: i32) -> i32 {
+            let mut r = a.rem_euclid(q);
+            if r > q / 2 {
+                r -= q;
+            }
+            r
+        }
+
+        // Covers max possible |sum(f[j] * g[i-j])| <= 761 * 2295 = 1_746_495
+        for a in -1_750_000..=1_750_000 {
+            assert_eq!(
+                i32::from(rq::modq::freeze(a)),
+                centered_mod(a, 4591),
+                "modq::freeze mismatch at {a}"
+            );
+        }
+
+        // Covers max possible |sum(f[j] * g[i-j])| <= 761
+        for a in -1_000..=1_000 {
+            assert_eq!(
+                i32::from(r3::mod3::freeze(a)),
+                centered_mod(a, 3),
+                "mod3::freeze mismatch at {a}"
+            );
+        }
+    }
 }

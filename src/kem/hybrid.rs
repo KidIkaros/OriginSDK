@@ -48,6 +48,7 @@
 //! | `0x0003` | X25519 + sntrup761 + ML-KEM-768 | `ml-kem` |
 //! | `0x0004` | X25519 + sntrup761 + HQC-128 | `hqc` |
 //! | `0x0006` | X25519 + sntrup761 + HQC-128, dual-KDF combiner (**preferred**) | `hqc` |
+//! | `0x0007` | decaf448 + sntrup761 + HQC-128, dual-KDF combiner (opt-in ~224-bit classical) | `hqc` |
 //!
 //! Suite `0x0006` shares the exact wire formats of `0x0004`; only the final
 //! combiner differs. **Adopted 2026-12-04 as the preferred posture**: the
@@ -70,6 +71,10 @@
 //! pinned RustCrypto crate. None of the *compositions* have been independently
 //! reviewed.
 
+#[cfg(feature = "hqc")]
+use crate::decaf448::{
+    Decaf448KeyPair, Decaf448PublicKey, UNIFORM_BYTES_SIZE as DECAF448_UNIFORM_SIZE,
+};
 use crate::error::{CryptoError, Result};
 use crate::internal::zeroize::Zeroize;
 use crate::x25519::{X25519KeyPair, X25519PublicKey};
@@ -100,6 +105,10 @@ pub const SUITE_X25519_SNTRUP761_HQC128: u16 = 0x0004;
 /// be reused.
 #[cfg(feature = "hqc")]
 pub const SUITE_X25519_SNTRUP761_HQC128_DUAL: u16 = 0x0006;
+/// Suite id: `decaf448 + sntrup761 + HQC-128` with the dual-KDF combiner
+/// (opt-in 448-bit classical security margin).
+#[cfg(feature = "hqc")]
+pub const SUITE_DECAF448_SNTRUP761_HQC128_DUAL: u16 = 0x0007;
 
 /// Fixed domain label for the combiner HKDF `info` (v1).
 const COMBINER_INFO: &[u8] = b"origin-crypto-sdk:kem:hybrid:v1";
@@ -1224,6 +1233,250 @@ hqc_variant_kem!(
     HqcCombiner::Dual,
     "`X25519 + sntrup761 + HQC-128` hybrid KEM with the dual-KDF combiner (suite `0x0006`, preferred)."
 );
+
+// ──────────────────────────────────────────────────────────────────────
+// Suite 0x0007 — decaf448 + sntrup761 + HQC-128 (dual-KDF combiner)
+// ──────────────────────────────────────────────────────────────────────
+
+/// Public key for the `decaf448 + sntrup761 + HQC-128` suite (`0x0007`).
+///
+/// Wire form: `decaf448 (56 B) ‖ ntru (1158 B) ‖ hqc128 (2241 B)` = **3455 bytes**.
+#[cfg(feature = "hqc")]
+#[derive(Clone, PartialEq, Eq)]
+pub struct Decaf448NtruHqcPublicKey {
+    /// Canonical compressed decaf448 public key (56 bytes).
+    pub decaf448: [u8; 56],
+    /// sntrup761 public key (1158 bytes, NIST wire format).
+    pub ntru: ntru::PublicKey,
+    /// HQC-128 encapsulation key (2241 bytes).
+    pub hqc: hqc::EncapsulationKeyBytes,
+}
+
+#[cfg(feature = "hqc")]
+impl std::fmt::Debug for Decaf448NtruHqcPublicKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Decaf448NtruHqcPublicKey")
+            .field("decaf448", &"56-byte key")
+            .field("ntru", &"1158-byte key")
+            .field("hqc", &"2241-byte key")
+            .finish()
+    }
+}
+
+/// Secret key for the `decaf448 + sntrup761 + HQC-128` suite (`0x0007`). Zeroizes on drop.
+#[cfg(feature = "hqc")]
+#[derive(Clone)]
+pub struct Decaf448NtruHqcSecretKey {
+    decaf448: [u8; 56],
+    ntru: ntru::PrivateKey,
+    hqc: hqc::Seed,
+}
+
+#[cfg(feature = "hqc")]
+impl Drop for Decaf448NtruHqcSecretKey {
+    fn drop(&mut self) {
+        self.decaf448.zeroize();
+        self.ntru.as_mut_slice().zeroize();
+        self.hqc.zeroize();
+    }
+}
+
+#[cfg(feature = "hqc")]
+impl std::fmt::Debug for Decaf448NtruHqcSecretKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Decaf448NtruHqcSecretKey")
+            .finish_non_exhaustive()
+    }
+}
+
+/// Ciphertext for the `decaf448 + sntrup761 + HQC-128` suite (`0x0007`).
+///
+/// Wire form: `decaf448 (56 B) ‖ ntru (1039 B) ‖ hqc128 (4433 B)` = **5528 bytes**.
+#[cfg(feature = "hqc")]
+#[derive(Clone, PartialEq, Eq)]
+pub struct Decaf448NtruHqcCiphertext {
+    /// Ephemeral canonical compressed decaf448 public key (56 bytes).
+    pub decaf448: [u8; 56],
+    /// sntrup761 ciphertext (1039 bytes).
+    pub ntru: ntru::Ciphertext,
+    /// HQC-128 ciphertext (4433 bytes).
+    pub hqc: hqc::CiphertextBytes,
+}
+
+#[cfg(feature = "hqc")]
+impl std::fmt::Debug for Decaf448NtruHqcCiphertext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Decaf448NtruHqcCiphertext")
+            .field("decaf448", &"56-byte ct")
+            .field("ntru", &"1039-byte ct")
+            .field("hqc", &"4433-byte ct")
+            .finish()
+    }
+}
+
+#[cfg(feature = "hqc")]
+fn decaf448_encaps<R: RngCore + CryptoRng>(
+    peer_bytes: &[u8; 56],
+    rng: &mut R,
+) -> Result<([u8; 56], [u8; 56])> {
+    let peer = Decaf448PublicKey::from_bytes(*peer_bytes)?;
+    let mut uniform = [0u8; DECAF448_UNIFORM_SIZE];
+    rng.fill_bytes(&mut uniform);
+    let eph = Decaf448KeyPair::from_wide_bytes(&uniform);
+    uniform.zeroize();
+    let eph = eph?;
+    let ct = *eph.public_key().as_bytes();
+    let ss = eph.diffie_hellman(&peer)?;
+    Ok((ct, *ss.as_bytes()))
+}
+
+#[cfg(feature = "hqc")]
+fn decaf448_decaps(secret: &[u8; 56], ct_bytes: &[u8; 56]) -> Result<[u8; 56]> {
+    let pair = Decaf448KeyPair::from_secret_key(secret)?;
+    let peer = Decaf448PublicKey::from_bytes(*ct_bytes)?;
+    let ss = pair.diffie_hellman(&peer)?;
+    Ok(*ss.as_bytes())
+}
+
+/// `decaf448 + sntrup761 + HQC-128` hybrid KEM with the dual-KDF combiner (suite `0x0007`).
+#[cfg(feature = "hqc")]
+#[derive(Debug)]
+pub struct Decaf448NtruHqcDualKem;
+
+#[cfg(feature = "hqc")]
+impl Decaf448NtruHqcDualKem {
+    /// Generate a key pair from OS entropy.
+    pub fn generate_keypair() -> Result<(Decaf448NtruHqcPublicKey, Decaf448NtruHqcSecretKey)> {
+        let mut seed = [0u8; 32];
+        crate::fill_random(&mut seed)?;
+        let kp = Self::generate_keypair_from_seed(&seed)?;
+        seed.zeroize();
+        Ok(kp)
+    }
+
+    /// Deterministically derive a key pair from a 32-byte seed.
+    pub fn generate_keypair_from_seed(
+        seed: &[u8; 32],
+    ) -> Result<(Decaf448NtruHqcPublicKey, Decaf448NtruHqcSecretKey)> {
+        let mut decaf_wide = [0u8; DECAF448_UNIFORM_SIZE];
+        derive_n(seed, b"decaf448", &mut decaf_wide)?;
+        let pair_res = Decaf448KeyPair::from_wide_bytes(&decaf_wide);
+        decaf_wide.zeroize();
+        let pair = pair_res?;
+        let decaf_public = *pair.public_key().as_bytes();
+        let decaf_secret = pair.secret_key_bytes();
+
+        let mut ntru_seed = [0u8; 32];
+        derive_n(seed, b"ntru-prime", &mut ntru_seed)?;
+        let (ntru_pk, ntru_sk) = ntru::NtruPrime::generate_keypair_from_seed(&ntru_seed);
+        ntru_seed.zeroize();
+
+        let mut hqc_seed = [0u8; hqc::SEED_SIZE];
+        derive_n(seed, b"hqc-128", &mut hqc_seed)?;
+        let (hqc_dk, hqc_ek) = hqc::Hqc128Kem::generate_keypair_from_seed(&hqc_seed);
+        hqc_seed.zeroize();
+
+        let public = Decaf448NtruHqcPublicKey {
+            decaf448: decaf_public,
+            ntru: ntru_pk,
+            hqc: hqc_ek.as_bytes(),
+        };
+        let secret = Decaf448NtruHqcSecretKey {
+            decaf448: decaf_secret,
+            ntru: ntru_sk,
+            hqc: hqc_dk.to_seed(),
+        };
+        Ok((public, secret))
+    }
+
+    /// Encapsulate with empty transcript context and no PSK.
+    pub fn encapsulate<R: RngCore + CryptoRng>(
+        pk: &Decaf448NtruHqcPublicKey,
+        rng: &mut R,
+    ) -> Result<(Decaf448NtruHqcCiphertext, [u8; 32])> {
+        Self::encapsulate_with_psk(pk, b"", None, rng)
+    }
+
+    /// Encapsulate binding `transcript_context`, all recipient public keys, ciphertexts, and optional `psk`.
+    pub fn encapsulate_with_psk<R: RngCore + CryptoRng>(
+        pk: &Decaf448NtruHqcPublicKey,
+        transcript_context: &[u8],
+        psk: Option<&[u8]>,
+        rng: &mut R,
+    ) -> Result<(Decaf448NtruHqcCiphertext, [u8; 32])> {
+        let (d_ct, mut ss_d) = decaf448_encaps(&pk.decaf448, rng)?;
+        let (ntru_ct, mut ss_n) = ntru::NtruPrime::encapsulate(&pk.ntru, rng);
+
+        let hqc_ek = hqc::Hqc128EncapsulationKey::from_bytes(&pk.hqc)?;
+        let (hqc_ct, mut ss_h) = hqc::Hqc128Kem::encapsulate(&hqc_ek, rng)?;
+
+        let ct = Decaf448NtruHqcCiphertext {
+            decaf448: d_ct,
+            ntru: ntru_ct,
+            hqc: hqc_ct.as_bytes(),
+        };
+        let mut key = [0u8; 32];
+        let res = combine_shared_secrets_v2_dual(
+            SUITE_DECAF448_SNTRUP761_HQC128_DUAL,
+            transcript_context,
+            &[&pk.decaf448, &pk.ntru, &pk.hqc],
+            &[&ct.decaf448, &ct.ntru, &ct.hqc],
+            &[&ss_d, &ss_n, &ss_h],
+            psk,
+            &mut key,
+        );
+        ss_d.zeroize();
+        ss_n.zeroize();
+        ss_h.zeroize();
+        res?;
+        Ok((ct, key))
+    }
+
+    /// Decapsulate with empty transcript context and no PSK.
+    pub fn decapsulate(
+        sk: &Decaf448NtruHqcSecretKey,
+        ct: &Decaf448NtruHqcCiphertext,
+    ) -> Result<[u8; 32]> {
+        Self::decapsulate_with_psk(sk, ct, b"", None)
+    }
+
+    /// Decapsulate binding `transcript_context`, recipient public keys, ciphertexts, and optional `psk`.
+    pub fn decapsulate_with_psk(
+        sk: &Decaf448NtruHqcSecretKey,
+        ct: &Decaf448NtruHqcCiphertext,
+        transcript_context: &[u8],
+        psk: Option<&[u8]>,
+    ) -> Result<[u8; 32]> {
+        let d_pk = Decaf448KeyPair::from_secret_key(&sk.decaf448)?
+            .public_key()
+            .as_bytes()
+            .to_owned();
+        let ntru_pk = ntru::NtruPrime::public_key(&sk.ntru);
+        let hqc_dk = hqc::Hqc128DecapsulationKey::from_seed(&sk.hqc);
+        let hqc_pk = hqc_dk.encapsulation_key().as_bytes();
+
+        let mut ss_d = decaf448_decaps(&sk.decaf448, &ct.decaf448)?;
+        let mut ss_n = ntru::NtruPrime::decapsulate(&ct.ntru, &sk.ntru)?;
+        let hqc_ct = hqc::Hqc128Ciphertext::from_bytes(&ct.hqc)?;
+        let mut ss_h = hqc::Hqc128Kem::decapsulate(&hqc_dk, &hqc_ct);
+
+        let mut key = [0u8; 32];
+        let res = combine_shared_secrets_v2_dual(
+            SUITE_DECAF448_SNTRUP761_HQC128_DUAL,
+            transcript_context,
+            &[&d_pk, &ntru_pk, &hqc_pk],
+            &[&ct.decaf448, &ct.ntru, &ct.hqc],
+            &[&ss_d, &ss_n, &ss_h],
+            psk,
+            &mut key,
+        );
+        ss_d.zeroize();
+        ss_n.zeroize();
+        ss_h.zeroize();
+        res?;
+        Ok(key)
+    }
+}
 
 // ──────────────────────────────────────────────────────────────────────
 // Tests

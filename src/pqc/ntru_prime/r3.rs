@@ -28,6 +28,7 @@ pub mod mod3 {
         freeze(a as i32 - b as i32 * c as i32)
     }
 
+    #[allow(dead_code)]
     pub fn plus_product(a: i8, b: i8, c: i8) -> i8 {
         freeze(a as i32 + b as i32 * c as i32)
     }
@@ -46,29 +47,28 @@ mod vector {
 
     pub fn swap(x: &mut [i8], y: &mut [i8], bytes: usize, mask: isize) {
         let c = mask as i8;
-        for i in 0..bytes {
-            let t = c & (x[i] ^ y[i]);
-            x[i] ^= t;
-            y[i] ^= t;
+        for (xi, yi) in x[..bytes].iter_mut().zip(&mut y[..bytes]) {
+            let t = c & (*xi ^ *yi);
+            *xi ^= t;
+            *yi ^= t;
         }
     }
 
     pub fn product(z: &mut [i8], n: usize, x: &[i8], c: i8) {
-        for i in 0..n {
-            z[i] = mod3::product(x[i], c);
+        for (zi, &xi) in z[..n].iter_mut().zip(&x[..n]) {
+            *zi = mod3::product(xi, c);
         }
     }
 
     pub fn minus_product(z: &mut [i8], n: usize, y: &[i8], c: i8) {
-        for i in 0..n {
-            let x = z[i];
-            z[i] = mod3::minus_product(x, y[i], c);
+        for (zi, &yi) in z[..n].iter_mut().zip(&y[..n]) {
+            *zi = mod3::minus_product(*zi, yi, c);
         }
     }
 
     pub fn shift(z: &mut [i8], n: usize) {
-        for i in (1..n).rev() {
-            z[i] = z[i - 1];
+        if n > 1 {
+            z[..n].copy_within(0..n - 1, 1);
         }
         z[0] = 0;
     }
@@ -100,19 +100,21 @@ pub fn reciprocal(s: [i8; P]) -> (isize, [i8; P]) {
     let mut v = [0i8; LOOPS + 1];
     v[0] = 1;
 
-    for _ in 0..LOOPS {
+    for loop_idx in 0..LOOPS {
         let c = mod3::quotient(g[P], f[P]);
         vector::minus_product(&mut g, P + 1, &f, c);
         vector::shift(&mut g, P + 1);
-        vector::minus_product(&mut v, LOOPS + 1, &u, c);
-        vector::shift(&mut v, LOOPS + 1);
+        let prod_len = (loop_idx + 1).min(LOOPS + 1);
+        let shift_len = (loop_idx + 2).min(LOOPS + 1);
+        vector::minus_product(&mut v, prod_len, &u, c);
+        vector::shift(&mut v, shift_len);
         e -= 1;
         let m = smaller_mask(e, d) & mod3::mask_set(g[P]);
         let (e_tmp, d_tmp) = swap_int(e, d, m);
         e = e_tmp;
         d = d_tmp;
         vector::swap(&mut f, &mut g, P + 1, m);
-        vector::swap(&mut u, &mut v, LOOPS + 1, m);
+        vector::swap(&mut u, &mut v, shift_len, m);
     }
 
     vector::product(&mut r, P, &u[P..], mod3::reciprocal(f[P]));
@@ -122,19 +124,27 @@ pub fn reciprocal(s: [i8; P]) -> (isize, [i8; P]) {
 /// Polynomial multiplication in R3
 pub fn mult(h: &mut [i8; P], f: [i8; P], g: [i8; P]) {
     let mut fg = [0i8; P * 2 - 1];
+    let mut g_rev = [0i8; P];
+    for k in 0..P {
+        g_rev[k] = g[P - 1 - k];
+    }
+
+    // Defer mod3::freeze to once per output coefficient: max |acc| <= 761.
     for i in 0..P {
-        let mut r = 0i8;
-        for j in 0..=i {
-            r = mod3::plus_product(r, f[j], g[i - j]);
+        let mut acc = 0i32;
+        for (&a, &b) in f[..=i].iter().zip(&g_rev[(P - 1 - i)..P]) {
+            acc += (a as i32) * (b as i32);
         }
-        fg[i] = r;
+        fg[i] = mod3::freeze(acc);
     }
     for i in P..(P * 2 - 1) {
-        let mut r = 0i8;
-        for j in (i - P + 1)..P {
-            r = mod3::plus_product(r, f[j], g[i - j]);
+        let start = i - P + 1;
+        let len = P - start;
+        let mut acc = 0i32;
+        for (&a, &b) in f[start..P].iter().zip(&g_rev[..len]) {
+            acc += (a as i32) * (b as i32);
         }
-        fg[i] = r;
+        fg[i] = mod3::freeze(acc);
     }
     for i in (P..(P * 2) - 1).rev() {
         let tmp1 = mod3::sum(fg[i - P], fg[i]);

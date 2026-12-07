@@ -2,6 +2,29 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
+## [0.14.0] — 2026-12-07
+
+### Added — RFC 9496 `decaf448`, `Ed448 + Falcon-1024`, & Suite `0x0007`
+
+- **RFC 9496 `decaf448` prime-order group & key agreement (`src/decaf448.rs`):**
+  canonical 56-byte point decoding, wide modular reduction, identity rejection,
+  `hash_to_point`, zeroize-on-drop secrets, and redacting `Debug` backed by
+  `ed448-goldilocks`. Added `AlgorithmId::Decaf448` (`0x0609`),
+  `AlgorithmId::Decaf448NtruPrimeHqc128` (`0x060A`), 46 CBOM registry variants,
+  and integration tests (`tests/decaf448.rs`).
+- **`HybridEd448Sig` (`Ed448 + Falcon-1024`) wire encoding & bundle signing**
+  (`sign_ed448_hybrid` / `try_sign_ed448_hybrid`).
+- **Suite `0x0007` (`SUITE_DECAF448_SNTRUP761_HQC128_DUAL`):**
+  `Decaf448NtruHqcDualKem` (`feature = "hqc"`).
+
+### Changed — Constant-time `sntrup761` multiplication & reciprocal speedup
+
+- Deferred `i32` accumulation with reversed sequential slice zipping and
+  bounds-free active-prefix reciprocals in `src/pqc/ntru_prime/{rq,r3}.rs`
+  (~`6.3×` faster `sntrup761` KEM operations, bit-for-bit identical KATs,
+  verified exhaustively across full `modq::freeze` / `mod3::freeze` accumulator
+  ranges in `src/pqc/ntru_prime/mod.rs`).
+
 ## [0.13.0] — 2026-12-04
 
 ### Added — Ed448 derivation in hybrid signing bundles

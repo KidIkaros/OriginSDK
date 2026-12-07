@@ -208,6 +208,8 @@ pub mod pqc;
 pub mod signing;
 
 // ── Key agreement ──
+/// RFC 9496 `decaf448` prime-order group and Diffie-Hellman key agreement (`algorithm_id 0x0609`).
+pub mod decaf448;
 /// X25519 Diffie-Hellman key agreement (RFC 7748, `algorithm_id 0x0602`).
 ///
 /// The key-agreement counterpart to the signing surfaces: byte-array
@@ -345,14 +347,19 @@ pub use kdf::hkdf::{
 pub use kdf::Argon2id;
 
 // Key agreement
+pub use decaf448::{
+    Decaf448KeyPair, Decaf448Point, Decaf448PublicKey, Decaf448Scalar, Decaf448SharedSecret,
+};
 pub use x25519::{X25519KeyPair, X25519PublicKey, X25519SharedSecret};
 
-// Hybrid KEM combiners & Suite 0x0004 (hqc)
+// Hybrid KEM combiners & Suite 0x0004/0x0006/0x0007 (hqc)
 pub use kem::hybrid::{combine_shared_secrets_v2, derive_confirmation_tag};
 #[cfg(feature = "hqc")]
 pub use kem::hybrid::{
-    combine_shared_secrets_v2_dual, X25519NtruHqcCiphertext, X25519NtruHqcDualKem,
-    X25519NtruHqcKem, X25519NtruHqcPublicKey, X25519NtruHqcSecretKey,
+    combine_shared_secrets_v2_dual, Decaf448NtruHqcCiphertext, Decaf448NtruHqcDualKem,
+    Decaf448NtruHqcPublicKey, Decaf448NtruHqcSecretKey, X25519NtruHqcCiphertext,
+    X25519NtruHqcDualKem, X25519NtruHqcKem, X25519NtruHqcPublicKey, X25519NtruHqcSecretKey,
+    SUITE_DECAF448_SNTRUP761_HQC128_DUAL,
 };
 
 // MAC

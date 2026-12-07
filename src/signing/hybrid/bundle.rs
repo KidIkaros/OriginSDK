@@ -21,7 +21,7 @@ use crate::pqc::falcon512::{Falcon512PrivateKey, Falcon512PublicKey};
 
 use crate::kdf::hkdf::hkdf_sha3_256;
 
-use super::constructions::Ed25519Falcon1024;
+use super::constructions::{Ed25519Falcon1024, Ed448Falcon1024};
 use super::{Ed25519SigningKey, Ed25519VerifyingKey};
 
 /// Convenience alias for Falcon-1024 keygen
@@ -131,6 +131,20 @@ impl HybridSigningKeyBundle {
     /// Sign with the canonical Ed25519 + Falcon-1024 hybrid, returning an error on failure.
     pub fn try_sign_hybrid(&self, message: &[u8]) -> Result<Ed25519Falcon1024> {
         Ed25519Falcon1024::try_sign(&self.ed25519.0, &self.falcon1024.0, message)
+    }
+
+    /// Sign with the 448-bit classical + PQ hybrid (`Ed448 + Falcon-1024`).
+    ///
+    /// # Panics
+    /// Panics if Falcon signing fails. Use [`HybridSigningKeyBundle::try_sign_ed448_hybrid`]
+    /// for a fallible variant.
+    pub fn sign_ed448_hybrid(&self, message: &[u8]) -> Ed448Falcon1024 {
+        Ed448Falcon1024::sign(&self.ed448.0, &self.falcon1024.0, message)
+    }
+
+    /// Sign with the `Ed448 + Falcon-1024` hybrid, returning an error on failure.
+    pub fn try_sign_ed448_hybrid(&self, message: &[u8]) -> Result<Ed448Falcon1024> {
+        Ed448Falcon1024::try_sign(&self.ed448.0, &self.falcon1024.0, message)
     }
 
     /// Get the Ed25519 verifying key

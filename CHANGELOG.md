@@ -2,6 +2,14 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
+## [0.14.1] — 2026-12-07
+
+### Fixed & Audit-Frozen
+
+- **Security / Supply Chain:** Updated `serde_json` (`>= 1.0.157`) in `Cargo.lock`, resolving `RUSTSEC-2026-0649` and `RUSTSEC-2026-0650` (`cargo audit` and `cargo deny check` clean).
+- **CI Test Completeness:** Wired `tests/decaf448.rs` (`--features hqc`) and `tests/ed448_slhdsa_hybrid.rs` (`--features slh-dsa`) into `.github/workflows/ci.yml` so `./scripts/check-ci-test-coverage.sh` passes.
+- **Audit Package & CBOM Reconciliation:** Removed tracked scratch files from repo root, refreshed `cbom.json` to all `46` variants, and updated `STABILITY.md` / `AUDIT_PACKAGE.md` with exact `v0.14.1` non-test SLOC counts for `decaf448`, `HybridEd448Sig`, `Suite 0x0006`, `Suite 0x0007`, and `sntrup761`.
+
 ## [0.14.0] — 2026-12-07
 
 ### Added — RFC 9496 `decaf448`, `Ed448 + Falcon-1024`, & Suite `0x0007`

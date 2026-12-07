@@ -48,6 +48,9 @@ jobs:
       # uninstrumented test profile, where the whole file costs seconds.
       - run: cargo test --test slhdsa_signing --features slh-dsa
         timeout-minutes: 10
+      - run: cargo test --test ed448_slhdsa_hybrid --features slh-dsa
+        timeout-minutes: 10
+      - run: cargo test --test decaf448 --features hqc
       - run: cargo test --test format_golden_vectors
       - run: cargo test --test hybrid_rigorous -- --test-threads=2
       - run: cargo test --test recovery_phrase_v2

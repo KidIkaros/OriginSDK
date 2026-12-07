@@ -1,8 +1,6 @@
 # Independent Review Package
 
-> **Status**: Prepared for external review. No independent audit has been
-> commissioned yet. This document defines the scope, inventory, and
-> residual risks for a reviewer to evaluate.
+> **Status**: Audit package frozen & scope-pinned (`origin-crypto-sdk v0.14.1` paired with `vallum-protocol v0.1.1`). Unified Phase 1 RFP & reproduction bundle: [`KidIkaros/vallum-protocol/docs/AUDITOR_RFP.md`](https://github.com/KidIkaros/vallum-protocol/blob/main/docs/AUDITOR_RFP.md) and [`AUDIT_SCOPE.md`](https://github.com/KidIkaros/vallum-protocol/blob/main/AUDIT_SCOPE.md). External engagement not yet signed.
 
 ## 1. Audit Scope
 
@@ -12,13 +10,21 @@ To make independent review immediately fundable and unblock production claims ac
 
 - **Phase 1 — Narrow Commercial Core:** `signing::hybrid`, `kem::hybrid` combiners (`combine_shared_secrets`, `combine_shared_secrets_v2`, `derive_confirmation_tag`, `Suite 0x0004` over `X25519 + HQC-128` + `sntrup761`), and downstream Layer 1 kernel crates (`origin-policy`, `origin-envelope` `OENV` v1, `origin-identity` core) running over externally maintained Tier-A crates (`ed25519-dalek`, `x25519-dalek`, `falcon-rs`, `slh-dsa`, `ml-kem`, `hqc-kem`, `chacha20-blake3`, `argon2`, `sha3`, `blake3`).
 
-> **Adopted posture (2026-12):** Suite `0x0006` — a dual-KDF combiner
-> variant of `0x0004` (HKDF-SHA3-512 ∥ HKDF-BLAKE3, XOR-combined) — is the
-> preferred posture, with committed wire semantics pinned by frozen vectors.
-> It is **in Phase 1 audit scope** as ~60 additional lines of combiner surface.
-> Suite `0x0004` remains published as the SHA-3-only posture. Suite id `0x0005`
-> is retired (evaluated and rejected pre-publication; never shipped in a release).
-- **Phase 2 — Custom Primitives & Sovereignty Extensions:** `sntrup761` (+ AVX2), `Ed41417`, native ChaCha20/Poly1305, `ChaCha20-DRBG`, `ORGB` v2 persistence details, Reed-Solomon sharding, and `compressed`.
+> **Adopted posture (2026-12):**
+> - **Suite `0x0006` (`X25519 + sntrup761 + HQC-128`, dual-KDF)** is the default transport posture (`HKDF-SHA3-512 ⊕ HKDF-BLAKE3`, transcript- and PK-bound via `combine_shared_secrets_v2`).
+> - **Suite `0x0007` (`Decaf448 + sntrup761 + HQC-128`, dual-KDF)** is the opt-in ECC-diversity posture built on `src/decaf448.rs` (RFC 9496, `0x0609` / `0x060A`) paired with `HybridEd448Sig` (`Ed448 + Falcon-1024`).
+> - Both `0x0006` and `0x0007` are **in Phase 1 audit scope** alongside `sntrup761`'s `6.3×` constant-time deferred-accumulator NTT/Karatsuba optimization (`src/pqc/ntru_prime/{mod,rq,r3}.rs`). Suite `0x0004` remains published as the SHA-3-only posture; Suite `0x0005` is retired pre-publication.
+- **Phase 2 — Custom Primitives & Sovereignty Extensions:** `Ed41417`, native ChaCha20/Poly1305, `ChaCha20-DRBG`, `ORGB` v2 persistence details, Reed-Solomon sharding, and `compressed`.
+
+#### Measured Phase 1 In-Scope Source Lines (`wc -l`, excluding `#[cfg(test)]`)
+
+| Surface | Path | Total Lines | Non-Test SLOC | Phase 1 Priority |
+|---|---|---|---|---|
+| Hybrid KEMs & combiners (`0x0001`–`0x0004`, `0x0006`, `0x0007`) | `src/kem/hybrid.rs` | 1,950 | 1,484 | **High (Phase 1)** |
+| RFC 9496 `decaf448` key agreement | `src/decaf448.rs` | 392 | 392 | **High (Phase 1)** |
+| Hybrid signing (`Ed25519/Ed448 + Falcon-1024`, bundle, cache) | `src/signing/hybrid/*.rs` (excl. `tests.rs`) | 1,595 | 1,563 | **High (Phase 1)** |
+| Custom `sntrup761` (`6.3×` CT opt, 100/100 KATs) | `src/pqc/ntru_prime/*.rs` | 3,933 | 3,089 | **Medium/High (Phase 1/2)** |
+| **Total SDK Phase 1 core** | — | **7,870** | **6,528** | — |
 
 ### 1.1 Custom cryptographic implementations (highest priority)
 
@@ -33,10 +39,11 @@ To make independent review immediately fundable and unblock production claims ac
 | ChaCha20-DRBG | Custom | `src/drbg/` | Medium (Phase 2) — custom DRBG |
 | Reed-Solomon (GF(2⁸)) | Custom | `src/error_correction.rs` | Medium (Phase 2) — custom impl, branchless GF mul |
 | SipHash-c-d | Custom | `src/siphash.rs` | Low (Phase 2) — compute hardener, not security boundary |
-| Hybrid signing | Custom composition | `src/signing/hybrid/` | High (**Phase 1**) — novel composition (binding, domain separation) |
+| Hybrid signing | Custom composition | `src/signing/hybrid/` (`HybridSig`, `HybridEd448Sig`) | High (**Phase 1**) — novel composition (binding, domain separation) |
+| RFC 9496 `decaf448` DH & point decoding | Wrapper over `ed448-goldilocks` | `src/decaf448.rs` | High (**Phase 1**) — canonical decode, identity check, `Suite 0x0007` |
 | Hybrid KEM (X25519 + sntrup761) | Custom composition | `src/kem/hybrid.rs` (`X25519NtruKem`) | High (**Phase 1/2**) — combines external X25519 with custom sntrup761 via `combine_shared_secrets` |
 | Tri-hybrid KEM (X25519 + sntrup761 + ML-KEM-768) | Custom composition | `src/kem/hybrid.rs` (`X25519NtruMlKemKem`, Suite 0x0003) | High (**Phase 1/2**) — three-way shared-secret combination; deployed in `vallum` |
-| Tri-hybrid post-lattice KEM (X25519 + sntrup761 + HQC-128) | Custom composition | `src/kem/hybrid.rs` (`X25519NtruHqcKem`, Suite 0x0004, `combine_shared_secrets_v2`) | High (**Phase 1**) — transcript- & PK-bound combiner v2 + optional PSK mixing across ECC, non-cyclotomic lattice, and code-based KEMs |
+| Tri-hybrid post-lattice KEM (X25519/`decaf448` + sntrup761 + HQC-128) | Custom composition | `src/kem/hybrid.rs` (`X25519NtruHqcDualKem` `0x0006`, `Decaf448NtruHqcDualKem` `0x0007`) | High (**Phase 1**) — transcript- & PK-bound dual-KDF combiner across ECC, NTRU Prime, and code-based KEMs |
 | Seed blob format | Custom | `src/blob.rs` | Medium (Phase 2) — persistence format (v2 `ORGB`) |
 | Compressed container | Custom | `src/compressed.rs` | Medium (Phase 2) — chunked AEAD container |
 | Memory handling | Custom (mlock, zeroize) | `src/internal/mlock.rs`, `src/internal/zeroize.rs`, `src/seed/` | Medium (Phase 2) — unsafe code |

@@ -1,7 +1,6 @@
 # Stability & Evidence Tiers
 
-**Version:** 0.13.0 · **Status of independent audit:** not yet commissioned —
-see `AUDIT_PACKAGE.md` for the prepared review package.
+**Version:** 0.14.1 · **Status of independent audit:** package frozen & scoped (`AUDIT_PACKAGE.md` + `KidIkaros/vallum-protocol/docs/AUDITOR_RFP.md`), external engagement pending.
 
 Production use of cryptographic software is a risk decision. This document
 exists so that decision can be made with accurate information rather than a
@@ -67,11 +66,12 @@ design is custom or weak.
 | secp256k1 arithmetic | A | `k256` — fiat-crypto, CT by construction | — |
 | NTRU Prime (sntrup761) | B | 100/100 design-team reference KAT byte-exact (`tests/ntru_prime_kat.rs`), CT review, timing tests, fuzz targets | custom implementation; expert review pending |
 | Native ChaCha20 / Poly1305 | B | RFC 8439 test vectors in-crate | custom implementation of a standard algorithm |
-| Hybrid signing (Ed25519/Ed448 + Falcon) | C | golden vectors, rigorous/adversarial/security test files, proptest | novel composition — H-1 wire-format remediation shipped in 0.8.0; external review pending |
+| Hybrid signing (Ed25519/Ed448 + Falcon) | C | golden vectors, rigorous/adversarial/security test files, proptest | novel composition — H-1 wire-format remediation shipped in 0.8.0 (`HybridEd448Sig` added in 0.14.0); external review pending |
 | Ed448 | C | upstream `ed448-goldilocks` implementation exercised through roundtrip, wrong-key/tamper, and format-golden tests | upstream implementation is pre-release; no independent SDK-level review |
-| Zero-lattice hybrid signing (Ed448 + SLH-DSA-128s/128f) | C | 20 integration tests, fixed-size serialization and single-leg forgery rejection suites | novel composition introduced in 0.12.0/0.13.0; external review pending |
+| `decaf448` (`0x0609`, RFC 9496) | B/C | RFC 9496 canonical decoding, cofactor-8 clearing, identity rejection, `hash_to_point`, DH roundtrips (`tests/decaf448.rs`) over `ed448-goldilocks` | wrapper + upstream pre-release `ed448-goldilocks`; in Phase 1 audit scope |
+| Zero-lattice hybrid signing (Ed448 + SLH-DSA-128s/128f) | C | 20 integration tests (`tests/ed448_slhdsa_hybrid.rs`), fixed-size serialization and single-leg forgery rejection suites | novel composition introduced in 0.12.0/0.13.0; external review pending |
 | SLH-DSA-128f/128s | C | upstream `slh-dsa` implementation exercised through deterministic, wrong-key/tamper, size, and hedged-mode integration tests | optional pre-release RustCrypto dependency; no independent SDK-level review |
-| HQC-128 / hybrid KEM suites `0x0004`/`0x0006` | C | upstream `hqc-kem` implementation, deterministic/random roundtrips, implicit-rejection and frozen hybrid-combiner vectors | optional pre-release RustCrypto dependency plus custom combiner; external review pending |
+| HQC-128 / hybrid KEM suites `0x0004`/`0x0006`/`0x0007` | C | upstream `hqc-kem` implementation, deterministic/random roundtrips, implicit-rejection and frozen hybrid-combiner vectors (`tests/decaf448.rs` for `0x0007`) | optional pre-release RustCrypto dependency plus custom dual-KDF combiner; in Phase 1 audit scope |
 | ML-KEM-768 / hybrid KEM suites `0x0002`/`0x0003` | C | upstream `ml-kem` implementation exercised through hybrid roundtrip and frozen-vector tests | optional pre-1.0 RustCrypto dependency plus custom combiner; external review pending |
 | Ed41417 (Curve41417) ECC | C | internal test vectors | custom ECC — highest-risk component in the crate |
 | EC-Schnorr composition | C | Fiat-Shamir over audited `k256` arithmetic | composition itself unreviewed |
@@ -114,8 +114,8 @@ A CycloneDX 1.6 Cryptographic Bill of Materials is generated from the
 cargo run --bin cbom > cbom.json
 ```
 
-All 44 algorithm assets are classified by primitive, implementation platform,
+All 46 algorithm assets are classified by primitive, implementation platform,
 execution environment, and provenance (custom vs external). A unit test pins
-the inventory count so new variants cannot ship without CBOM coverage. (For
+the inventory count (`cbom.json`) so new variants cannot ship without CBOM coverage. (For
 context: none of the seven PQC libraries audited in arXiv:2605.17061 shipped
 cryptographic discovery/inventory tooling.)

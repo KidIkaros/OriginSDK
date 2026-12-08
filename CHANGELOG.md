@@ -2,6 +2,12 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
+## [0.15.1] — 2026-12-08
+
+### Fixed
+
+- Corrected rustdoc intra-doc links in the CPace module documentation so the strict Rust 1.100 documentation CI gate passes. No cryptographic behavior or wire format changed.
+
 ## [0.15.0] — 2026-12-08
 
 ### Added — CPace-decaf448/SHAKE-256 PAKE

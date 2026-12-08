@@ -10,10 +10,11 @@
 //!
 //! # Roles and transcripts
 //!
-//! [`CPaceSession`] implements the initiator/responder transcript
+//! [`CPaceSession`](crate::cpace::CPaceSession) implements the initiator/responder transcript
 //! (`transcript_ir`). Vallum-style protocols with clear client/server or
 //! offerer/joiner roles should use it. Applications without ordered roles can
-//! compose the lower-level [`scalar_mult_vfy`] and [`derive_isk_oc`] functions
+//! compose the lower-level [`scalar_mult_vfy`](crate::cpace::scalar_mult_vfy) and
+//! [`derive_isk_oc`](crate::cpace::derive_isk_oc) functions
 //! instead.
 //!
 //! # Security notes

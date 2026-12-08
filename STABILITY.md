@@ -1,6 +1,6 @@
 # Stability & Evidence Tiers
 
-**Version:** 0.15.0 · **Status of independent audit:** the v0.14.1 package is frozen & scoped (`AUDIT_PACKAGE.md` + `KidIkaros/vallum-protocol/docs/AUDITOR_RFP.md`), external engagement pending. The additive v0.15.0 CPace-decaf448/SHAKE-256 module is draft-vector validated but remains outside the v0.14.1 audit-freeze evidence until explicitly included in a contracted review.
+**Version:** 0.15.1 · **Status of independent audit:** the v0.14.1 package is frozen & scoped (`AUDIT_PACKAGE.md` + `KidIkaros/vallum-protocol/docs/AUDITOR_RFP.md`), external engagement pending. The additive v0.15.x CPace-decaf448/SHAKE-256 module is draft-vector validated but remains outside the v0.14.1 audit-freeze evidence until explicitly included in a contracted review.
 
 Production use of cryptographic software is a risk decision. This document
 exists so that decision can be made with accurate information rather than a

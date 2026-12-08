@@ -2,6 +2,23 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
+## [0.15.0] — 2026-12-08
+
+### Added — CPace-decaf448/SHAKE-256 PAKE
+
+- **CPace password-authenticated key exchange (`src/cpace.rs`)** implementing
+  draft-irtf-cfrg-cpace-21 over RFC 9496 `decaf448` with SHAKE-256: LEB128
+  length-value encodings, generator derivation, initiator/responder and
+  ordered-composition transcripts, one-round session state machine, optional
+  session-id derivation, identity/invalid-encoding abort unification, and
+  zeroize-on-drop ephemeral scalar/session-key handling.
+- **`AlgorithmId::CPaceDecaf448Shake256` (`0x060B`)** and CBOM inventory coverage.
+- **Known-answer verification:** draft Appendix A string/vector encodings,
+  complete Appendix B.4 generator/message/K/ISK/session-id vectors,
+  scalar multiplication valid/invalid-input vectors, randomized roundtrip,
+  wrong-password non-oracle behavior, and identical abort error shape tests in
+  `tests/cpace.rs`.
+
 ## [0.14.1] — 2026-12-07
 
 ### Fixed & Audit-Frozen

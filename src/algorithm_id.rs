@@ -120,6 +120,8 @@ pub enum AlgorithmId {
     Decaf448 = 0x0609,
     /// Tri-hybrid post-lattice KEM: decaf448 + sntrup761 + HQC-128 (Suite 0x0007)
     Decaf448NtruPrimeHqc128 = 0x060A,
+    /// CPace password-authenticated key exchange over decaf448 with SHAKE-256
+    CPaceDecaf448Shake256 = 0x060B,
 
     // ── Custom & interop curves (0x07xx) ───────────────────────────────
     /// Curve41417 (Ed41417)
@@ -212,6 +214,7 @@ impl AlgorithmId {
             Self::X25519NtruPrimeHqc128 => "X25519+sntrup761+HQC-128",
             Self::Decaf448 => "decaf448",
             Self::Decaf448NtruPrimeHqc128 => "decaf448+sntrup761+HQC-128",
+            Self::CPaceDecaf448Shake256 => "CPace-decaf448-SHAKE256",
             Self::Ed41417 => "Ed41417 (Curve41417)",
             Self::Secp256k1 => "secp256k1",
             Self::Secp256r1 => "secp256r1 (P-256)",
@@ -313,7 +316,7 @@ impl AlgorithmId {
             | Self::X25519NtruPrimeMlKem768
             | Self::X25519NtruPrimeHqc128
             | Self::Decaf448NtruPrimeHqc128 => "kem",
-            Self::X25519 | Self::Decaf448 => "key-agreement",
+            Self::X25519 | Self::Decaf448 | Self::CPaceDecaf448Shake256 => "key-agreement",
             Self::Secp256k1 => "signature",
             Self::ChaCha20Drbg => "drbg",
             Self::Poly1305 | Self::SipHash | Self::HmacSha3_256 => "mac",
@@ -354,7 +357,7 @@ impl AlgorithmId {
             Self::Ed448SlhDsa128f => (SecurityDomain::Signature, 400),
             // KEM / Key agreement
             Self::X25519 => (SecurityDomain::Kem, 100),
-            Self::Decaf448 => (SecurityDomain::Kem, 150),
+            Self::Decaf448 | Self::CPaceDecaf448Shake256 => (SecurityDomain::Kem, 150),
             Self::NtruPrime | Self::MlKem768 | Self::Hqc128 => (SecurityDomain::Kem, 200),
             Self::X25519NtruPrime | Self::X25519MlKem768 => (SecurityDomain::Kem, 300),
             Self::X25519NtruPrimeMlKem768 => (SecurityDomain::Kem, 400),
@@ -375,7 +378,9 @@ impl AlgorithmId {
 
     /// Implementation provenance for CBOM: external crate vs custom implementation.
     pub fn implementation_provenance(self) -> &'static str {
-        if self.is_custom() {
+        if matches!(self, Self::CPaceDecaf448Shake256) {
+            "custom protocol composition of external primitives"
+        } else if self.is_custom() {
             "custom implementation (see STABILITY.md evidence tier)"
         } else if self.is_hybrid() {
             "custom composition of external primitives"
@@ -438,6 +443,7 @@ pub const ALL_ALGORITHM_IDS: &[AlgorithmId] = &[
     AlgorithmId::X25519NtruPrimeHqc128,
     AlgorithmId::Decaf448,
     AlgorithmId::Decaf448NtruPrimeHqc128,
+    AlgorithmId::CPaceDecaf448Shake256,
     AlgorithmId::Ed41417,
     AlgorithmId::Secp256k1,
     AlgorithmId::Secp256r1,

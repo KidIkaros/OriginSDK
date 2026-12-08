@@ -208,6 +208,8 @@ pub mod pqc;
 pub mod signing;
 
 // ── Key agreement ──
+/// CPace password-authenticated key exchange over RFC 9496 `decaf448` with SHAKE-256.
+pub mod cpace;
 /// RFC 9496 `decaf448` prime-order group and Diffie-Hellman key agreement (`algorithm_id 0x0609`).
 pub mod decaf448;
 /// X25519 Diffie-Hellman key agreement (RFC 7748, `algorithm_id 0x0602`).

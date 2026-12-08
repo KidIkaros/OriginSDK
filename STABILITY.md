@@ -1,6 +1,6 @@
 # Stability & Evidence Tiers
 
-**Version:** 0.14.1 · **Status of independent audit:** package frozen & scoped (`AUDIT_PACKAGE.md` + `KidIkaros/vallum-protocol/docs/AUDITOR_RFP.md`), external engagement pending.
+**Version:** 0.15.0 · **Status of independent audit:** the v0.14.1 package is frozen & scoped (`AUDIT_PACKAGE.md` + `KidIkaros/vallum-protocol/docs/AUDITOR_RFP.md`), external engagement pending. The additive v0.15.0 CPace-decaf448/SHAKE-256 module is draft-vector validated but remains outside the v0.14.1 audit-freeze evidence until explicitly included in a contracted review.
 
 Production use of cryptographic software is a risk decision. This document
 exists so that decision can be made with accurate information rather than a
@@ -69,6 +69,7 @@ design is custom or weak.
 | Hybrid signing (Ed25519/Ed448 + Falcon) | C | golden vectors, rigorous/adversarial/security test files, proptest | novel composition — H-1 wire-format remediation shipped in 0.8.0 (`HybridEd448Sig` added in 0.14.0); external review pending |
 | Ed448 | C | upstream `ed448-goldilocks` implementation exercised through roundtrip, wrong-key/tamper, and format-golden tests | upstream implementation is pre-release; no independent SDK-level review |
 | `decaf448` (`0x0609`, RFC 9496) | B/C | RFC 9496 canonical decoding, cofactor-8 clearing, identity rejection, `hash_to_point`, DH roundtrips (`tests/decaf448.rs`) over `ed448-goldilocks` | wrapper + upstream pre-release `ed448-goldilocks`; in Phase 1 audit scope |
+| CPace-decaf448/SHAKE-256 (`0x060B`, draft-irtf-cfrg-cpace-21) | B/C | Complete draft Appendix B.4 KATs, Appendix A encoding vectors, invalid-input abort vectors, wrong-password non-oracle and error-shape tests (`tests/cpace.rs`) over `decaf448`/SHAKE-256 | custom protocol composition over upstream pre-release `ed448-goldilocks`; draft protocol, external review pending |
 | Zero-lattice hybrid signing (Ed448 + SLH-DSA-128s/128f) | C | 20 integration tests (`tests/ed448_slhdsa_hybrid.rs`), fixed-size serialization and single-leg forgery rejection suites | novel composition introduced in 0.12.0/0.13.0; external review pending |
 | SLH-DSA-128f/128s | C | upstream `slh-dsa` implementation exercised through deterministic, wrong-key/tamper, size, and hedged-mode integration tests | optional pre-release RustCrypto dependency; no independent SDK-level review |
 | HQC-128 / hybrid KEM suites `0x0004`/`0x0006`/`0x0007` | C | upstream `hqc-kem` implementation, deterministic/random roundtrips, implicit-rejection and frozen hybrid-combiner vectors (`tests/decaf448.rs` for `0x0007`) | optional pre-release RustCrypto dependency plus custom dual-KDF combiner; in Phase 1 audit scope |
@@ -114,7 +115,7 @@ A CycloneDX 1.6 Cryptographic Bill of Materials is generated from the
 cargo run --bin cbom > cbom.json
 ```
 
-All 46 algorithm assets are classified by primitive, implementation platform,
+All 47 algorithm assets are classified by primitive, implementation platform,
 execution environment, and provenance (custom vs external). A unit test pins
 the inventory count (`cbom.json`) so new variants cannot ship without CBOM coverage. (For
 context: none of the seven PQC libraries audited in arXiv:2605.17061 shipped

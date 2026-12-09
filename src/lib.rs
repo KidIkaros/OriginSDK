@@ -279,6 +279,16 @@ pub(crate) mod primitives;
 /// **Experimental utility** — not a security boundary; see module docs.
 pub mod siphash;
 
+/// The Atomguard Suite: experimental provenance ports from the `cryp`
+/// Python prototype.
+///
+/// Faithful ports of the cryptographer's original SipHash design family —
+/// the multi-key entity, keyed-XOR secure wiping, and the parallel
+/// `SipHash512` construction. **Not wired into any production path**;
+/// see module docs for graduation criteria. Additive and off by default.
+#[cfg(feature = "atomguard")]
+pub mod atomguard;
+
 /// DEFLATE compression helpers used by [`compressed`].
 ///
 /// **Experimental utility** — most callers want [`compressed`]'s

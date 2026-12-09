@@ -106,6 +106,11 @@ test-utils = []    # Deterministic seeds, keys, and proptest strategies for down
 ntru-shake128 = []  # Use SHAKE128 for KEM hashing instead of SHA-2-512
 ntru-shake256 = []  # Use SHAKE256 for KEM hashing instead of SHA-2-512
 ntru-blake3 = []    # Use BLAKE3 for KEM hashing (fastest, not NIST-compatible)
+# Atomguard Suite: experimental provenance ports from the cryp Python prototype
+# (SipHash entity family, keyed-XOR secure wiping, parallel SipHash512).
+# NOT wired into any production path — compilation is fully additive;
+# default builds are unchanged.
+atomguard = []
 # WebAssembly / browser support: pulls entropy from crypto.getRandomValues and
 # compiles the native-only entropy path for wasm32. Additive, off by default;
 # the native build, public API, and test suite are unchanged.

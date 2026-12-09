@@ -10,8 +10,9 @@
 
 use origin_crypto_sdk::atomguard::keys::derive_keys;
 use origin_crypto_sdk::atomguard::secure_bytes::{keyed_xor_wipe_in_place, SecureBytes};
+use origin_crypto_sdk::atomguard::rng::Rng;
 use origin_crypto_sdk::atomguard::siphash::SipHash;
-use origin_crypto_sdk::atomguard::siphash512::SipHash512;
+use origin_crypto_sdk::atomguard::siphash::SipHash512;
 
 fn state_hex(state: u64) -> String {
     hex::encode(state.to_le_bytes())
@@ -208,4 +209,66 @@ fn global_keyed_construction_wipes() {
     let mut sb = SecureBytes::new(b"global path secret");
     sb.wipe();
     assert_eq!(sb.len(), 0);
+}
+
+// ---------------------------------------------------------------------------
+// Property-based coverage — generalizing the example tests across the input
+// space, per the suite's error-correction discipline.
+// ---------------------------------------------------------------------------
+
+use proptest::prelude::*;
+
+proptest! {
+    /// For any seed of sufficient length and any output size, two RNGs built
+    /// from the same seed produce identical streams — determinism across the
+    /// whole input space, not just the example vectors.
+    #[test]
+    fn prop_seeded_rng_deterministic(
+        seed in proptest::collection::vec(any::<u8>(), 32..=64),
+        out_len in 1usize..=512,
+    ) {
+        let mut a = Rng::from_seed(&seed).expect("seed");
+        let mut b = Rng::from_seed(&seed).expect("seed");
+        let mut x = vec![0u8; out_len];
+        let mut y = vec![0u8; out_len];
+        a.fill_bytes(&mut x).expect("fill");
+        b.fill_bytes(&mut y).expect("fill");
+        prop_assert_eq!(x, y);
+    }
+
+    /// The keyed-XOR wipe is a pure transformation of
+    /// (data, bit_length, k0, k1): same inputs, same outputs, for arbitrary
+    /// lengths — including non-multiples of 8 — and arbitrary profiles.
+    /// This is the property the provenance KATs sample; here it is
+    /// generalized across the input space.
+    #[test]
+    fn prop_keyed_xor_wipe_is_pure_and_length_preserving(
+        data in proptest::collection::vec(any::<u8>(), 1..=256),
+        bit_length in proptest::sample::select(vec![128usize, 192, 256, 512]),
+        k0 in any::<u64>(),
+        k1 in any::<u64>(),
+    ) {
+        let len = data.len();
+        let mut a = data.clone();
+        let mut b = data;
+        keyed_xor_wipe_in_place(&mut a, bit_length, k0, k1);
+        keyed_xor_wipe_in_place(&mut b, bit_length, k0, k1);
+        prop_assert_eq!(&a, &b);
+        prop_assert_eq!(a.len(), len);
+    }
+
+    /// Distinct keys produce distinct wipes — the overwrite is actually
+    /// keyed, not key-independent noise. (Two fixed differing keys avoid
+    /// the astronomically-rare collision edge while still exercising
+    /// arbitrary buffers.)
+    #[test]
+    fn prop_wipe_depends_on_keys(
+        data in proptest::collection::vec(any::<u8>(), 8..=64),
+    ) {
+        let mut a = data.clone();
+        let mut b = data;
+        keyed_xor_wipe_in_place(&mut a, 256, 0x1122_3344_5566_7788, 0x99aa_bbcc_ddee_ff00);
+        keyed_xor_wipe_in_place(&mut b, 256, 0x0123_4567_89ab_cdef, 0xfedc_ba98_7654_3210);
+        prop_assert_ne!(a, b);
+    }
 }

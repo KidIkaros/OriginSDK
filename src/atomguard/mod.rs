@@ -18,11 +18,11 @@
 //! - [`keys`] — Argon2id derivation of SipHash keys, per `cryp/core/keys.py`.
 //! - [`secure_bytes`] — the keyed-XOR secure-wipe buffer with round profiles
 //!   scaled by bit length (2-4 / 3-6 / 4-8), per `cryp/core/secure_bytes.py`.
-//! - [`siphash512`] — the four-parallel-state 8-key construction from
-//!   `cryp/shake/shake_512bit.py`. Note: this construction was defined but
-//!   never consumed even in `cryp` (the actual `shake_mix` pipeline is pure
-//!   SHAKE-256) — it is ported for provenance, not because it is load-bearing
-//!   anywhere.
+//! - `SipHash512` (in [`siphash`]) — the four-parallel-state 8-key construction
+//!   from `cryp/shake/shake_512bit.py`, co-located with the rest of the family.
+//!   Note: this construction was defined but never consumed even in `cryp`
+//!   (the actual `shake_mix` pipeline is pure SHAKE-256) — it is ported for
+//!   provenance, not because it is load-bearing anywhere.
 //!
 //! # Graduation criteria — so "experimental" does not become a stratum
 //!
@@ -49,7 +49,6 @@ pub mod keys;
 pub mod rng;
 pub mod secure_bytes;
 pub mod siphash;
-pub mod siphash512;
 
 use core::fmt;
 

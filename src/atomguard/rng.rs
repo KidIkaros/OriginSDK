@@ -434,6 +434,11 @@ impl KeyErasingCore {
             next_nonce[i] ^= nonce_hedge[i];
         }
 
+        // Ordering is deliberate, do not "optimize": all fallible allocation
+        // in `rekey` happens above this point, so no panic can leave a
+        // zeroed key in a live core. The explicit volatile wipe before
+        // assignment is required because plain assignment is not guaranteed
+        // to survive compiler optimization for secret erasure.
         wipe(&mut self.key);
         wipe(&mut self.nonce);
 

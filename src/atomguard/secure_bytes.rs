@@ -56,17 +56,16 @@ pub fn keyed_xor_wipe_in_place(data: &mut [u8], bit_length: usize, k0: u64, k1: 
 
     let (initial, additional) = wipe_rounds(bit_length);
     let mut siphash = SipHash::with_keys_2(k0, k1);
-    let len = data.len();
 
-    let mut i = 0;
-    while i < len {
-        let end = (i + 8).min(len);
-        let valid = end - i;
+    // Semantically identical to the Python original's index loop: sequential
+    // 8-byte chunks, the final one short. State persists across chunks.
+    for chunk_slice in data.chunks_mut(8) {
+        let valid = chunk_slice.len();
 
         // Zero-pad the final short chunk for the mixing computation,
         // exactly as the Python original does.
         let mut chunk = [0u8; 8];
-        chunk[..valid].copy_from_slice(&data[i..end]);
+        chunk[..valid].copy_from_slice(chunk_slice);
 
         for _ in 0..initial {
             siphash.sipround();
@@ -80,9 +79,7 @@ pub fn keyed_xor_wipe_in_place(data: &mut [u8], bit_length: usize, k0: u64, k1: 
         }
 
         let wiped_bytes = wiped.to_le_bytes();
-        data[i..end].copy_from_slice(&wiped_bytes[..valid]);
-
-        i += 8;
+        chunk_slice.copy_from_slice(&wiped_bytes[..valid]);
     }
 }
 
@@ -205,13 +202,11 @@ impl SecureBytes {
         let len = self.data.len();
         let mut result = Vec::with_capacity(len);
 
-        let mut i = 0;
-        while i < len {
-            let end = (i + 8).min(len);
-            let valid = end - i;
+        for chunk_slice in self.data.chunks(8) {
+            let valid = chunk_slice.len();
 
             let mut chunk = [0u8; 8];
-            chunk[..valid].copy_from_slice(&self.data[i..end]);
+            chunk[..valid].copy_from_slice(chunk_slice);
 
             for _ in 0..4 {
                 siphash.sipround();
@@ -219,8 +214,6 @@ impl SecureBytes {
 
             let wiped = u64::from_le_bytes(chunk) ^ siphash.get_state();
             result.extend_from_slice(&wiped.to_le_bytes());
-
-            i += 8;
         }
 
         result.truncate(len);
@@ -302,6 +295,21 @@ pub struct SecureBytes256;
 impl SecureBytes256 {
     pub fn new(data: &[u8]) -> SecureBytes {
         SecureBytes::with_bit_length(data, 256)
+    }
+}
+
+/// `SecureBytes` with the 512-bit wipe profile (4-8 rounds).
+pub struct SecureBytes512;
+
+impl SecureBytes512 {
+    pub fn new(data: &[u8]) -> SecureBytes {
+        SecureBytes::with_bit_length(data, 512)
+    }
+}
+
+impl core::fmt::Debug for SecureBytes512 {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("SecureBytes512")
     }
 }
 

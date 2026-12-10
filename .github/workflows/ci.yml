@@ -52,6 +52,7 @@ jobs:
         timeout-minutes: 10
       - run: cargo test --test decaf448 --features hqc
       - run: cargo test --test cpace
+      - run: cargo test --test atomguard_provenance --features atomguard
       - run: cargo test --test format_golden_vectors
       - run: cargo test --test hybrid_rigorous -- --test-threads=2
       - run: cargo test --test recovery_phrase_v2

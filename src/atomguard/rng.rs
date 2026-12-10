@@ -83,8 +83,13 @@ fn derive_hedged_nonce(
     hedge_input: &[u8],
 ) -> Result<[u8; 12], AtomguardError> {
     let mut nonce = [0u8; 12];
-    hkdf_sha3_256(hkdf_ikm, hkdf_salt, b"atomguard/rng/core/nonce/v1", &mut nonce)
-        .map_err(|_| AtomguardError::Derivation)?;
+    hkdf_sha3_256(
+        hkdf_ikm,
+        hkdf_salt,
+        b"atomguard/rng/core/nonce/v1",
+        &mut nonce,
+    )
+    .map_err(|_| AtomguardError::Derivation)?;
     let mut hedge = blake3::derive_key(hedge_context, hedge_input);
     for i in 0..12 {
         nonce[i] ^= hedge[i];
@@ -658,7 +663,8 @@ mod tests {
     #[test]
     fn pool_repeated_extraction_never_repeats() {
         let mut pool = EntropyPool::new();
-        pool.absorb(EntropySource::Seed, &[9u8; 32]).expect("absorb");
+        pool.absorb(EntropySource::Seed, &[9u8; 32])
+            .expect("absorb");
         let mut first = [0u8; 64];
         let mut second = [0u8; 64];
         pool.extract(&mut first).expect("extract");
@@ -669,7 +675,8 @@ mod tests {
     #[test]
     fn pool_enforces_entropy_floor() {
         let mut pool = EntropyPool::new();
-        pool.absorb(EntropySource::Seed, &[1u8; 16]).expect("absorb");
+        pool.absorb(EntropySource::Seed, &[1u8; 16])
+            .expect("absorb");
         let mut out = [0u8; 32];
         assert!(pool.extract(&mut out).is_err());
     }

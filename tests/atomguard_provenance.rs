@@ -9,8 +9,8 @@
 #![cfg(feature = "atomguard")]
 
 use origin_crypto_sdk::atomguard::keys::derive_keys;
-use origin_crypto_sdk::atomguard::secure_bytes::{keyed_xor_wipe_in_place, SecureBytes};
 use origin_crypto_sdk::atomguard::rng::Rng;
+use origin_crypto_sdk::atomguard::secure_bytes::{keyed_xor_wipe_in_place, SecureBytes};
 use origin_crypto_sdk::atomguard::siphash::SipHash;
 use origin_crypto_sdk::atomguard::siphash::SipHash512;
 
@@ -39,7 +39,11 @@ fn siphash_entity_state_evolution_matches_python() {
         for _ in 0..rounds {
             sip.sipround();
         }
-        assert_eq!(state_hex(sip.get_state()), expected, "after {rounds} rounds");
+        assert_eq!(
+            state_hex(sip.get_state()),
+            expected,
+            "after {rounds} rounds"
+        );
     }
 }
 

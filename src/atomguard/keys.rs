@@ -23,13 +23,8 @@ const MEMORY_COST_KIB: u32 = 65536;
 const PARALLELISM: u32 = 4;
 
 fn argon2id_raw(secret: &[u8], salt: &[u8], out: &mut [u8]) -> Result<(), AtomguardError> {
-    let params = Params::new(
-        MEMORY_COST_KIB,
-        TIME_COST,
-        PARALLELISM,
-        Some(out.len()),
-    )
-    .map_err(|_| AtomguardError::KeyDerivation)?;
+    let params = Params::new(MEMORY_COST_KIB, TIME_COST, PARALLELISM, Some(out.len()))
+        .map_err(|_| AtomguardError::KeyDerivation)?;
     let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
     argon2
         .hash_password_into(secret, salt, out)

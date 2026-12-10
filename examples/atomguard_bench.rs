@@ -3,8 +3,6 @@
 //! Atomguard benchmark — Rust port performance vs the cryp Python baseline.
 //! Run with: cargo run --release --features atomguard --example atomguard_bench
 
-#![cfg(feature = "atomguard")]
-
 use origin_crypto_sdk::atomguard::rng::Rng;
 use origin_crypto_sdk::atomguard::secure_bytes::keyed_xor_wipe_in_place;
 use origin_crypto_sdk::atomguard::siphash::SipHash;

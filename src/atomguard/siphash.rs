@@ -152,7 +152,9 @@ impl SipHash256 {
     /// Returns `AtomguardError` if the OS RNG or Argon2id fails.
     pub fn from_seed(seed: &[u8]) -> Result<Self, AtomguardError> {
         let keys = derive_keys(seed, None)?;
-        Ok(Self(SipHash::with_keys_4(keys[0], keys[1], keys[2], keys[3])))
+        Ok(Self(SipHash::with_keys_4(
+            keys[0], keys[1], keys[2], keys[3],
+        )))
     }
 
     /// Construct from seed bytes with an explicit salt — deterministic.
@@ -161,7 +163,9 @@ impl SipHash256 {
     /// Returns `AtomguardError` if Argon2id fails.
     pub fn from_seed_with_salt(seed: &[u8], salt: &[u8]) -> Result<Self, AtomguardError> {
         let keys = derive_keys(seed, Some(salt))?;
-        Ok(Self(SipHash::with_keys_4(keys[0], keys[1], keys[2], keys[3])))
+        Ok(Self(SipHash::with_keys_4(
+            keys[0], keys[1], keys[2], keys[3],
+        )))
     }
 
     pub fn sipround(&mut self) {

@@ -2,7 +2,7 @@
 
 [package]
 name = "origin-crypto-sdk"
-version = "0.15.1"
+version = "0.16.0"
 edition = "2021"
 authors = ["Origin Contributors"]
 description = "Standalone cryptographic SDK with classical (Ed25519, X25519) and post-quantum (Falcon, SLH-DSA, NTRU Prime, HQC-128, Curve41417) primitives and hybrid KEM/signing defaults."
@@ -134,6 +134,10 @@ tempfile = "3.10"
 criterion = "0.5"
 proptest = "1.5"
 aes = "=0.8.4" # pinned: NIST KAT AES-256-CTR DRBG replay for sntrup761 vectors (test-only)
+
+[[example]]
+name = "atomguard_bench"
+required-features = ["atomguard"]
 
 [[bench]]
 name = "crypto_benchmarks"

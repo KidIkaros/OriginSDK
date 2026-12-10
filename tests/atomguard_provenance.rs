@@ -129,7 +129,9 @@ fn wipe_round_profiles() {
     assert_eq!(wipe_rounds(192), (3, 6));
     assert_eq!(wipe_rounds(129), (3, 6));
     assert_eq!(wipe_rounds(256), (4, 8));
-    assert_eq!(wipe_rounds(512), (4, 8));
+    // SDK evolution: 512-bit tier un-flattens to (8, 16) — see wipe_rounds docs.
+    assert_eq!(wipe_rounds(512), (8, 16));
+    assert_eq!(wipe_rounds(257), (8, 16));
 }
 
 /// Behavioral: after wipe, memory contains neither plaintext nor zeros,
@@ -339,4 +341,67 @@ fn try_new_constructs_and_wipes() {
     let mut sb = SecureBytes::try_new(b"fallible-path secret").expect("try_new");
     sb.wipe();
     assert_eq!(sb.len(), 0);
+}
+
+// ---------------------------------------------------------------------------
+// Verification matrix completion — key-mixing variants and the 192 profile.
+// Vectors generated from cryp's core/siphash.py and the wipe simulation.
+// ---------------------------------------------------------------------------
+
+fn state_hex2(state: u64) -> String {
+    hex::encode(state.to_le_bytes())
+}
+
+/// 3-key entity mixing (SipHash192 shape): v0^=k0, v1^=k1, v2^=k2, v3^=k1.
+/// Keys chosen so no cancellation hides the mixing pattern.
+#[test]
+fn siphash_3key_mixing_matches_python() {
+    use origin_crypto_sdk::atomguard::siphash::SipHash192;
+    let k0 = 0x0706_0504_0302_0100u64;
+    let k1 = 0x0f0e_0d0c_0b0a_0908u64;
+    let k2 = 0x1716_1514_1312_1110u64;
+
+    let mut sip = SipHash192::new(k0, k1, k2);
+    assert_eq!(state_hex2(sip.get_state()), "1a0d1619130c0c1f");
+    for _ in 0..4 {
+        sip.sipround();
+    }
+    assert_eq!(state_hex2(sip.get_state()), "ddac6bfc35e1de5e");
+}
+
+/// 4-key entity mixing (SipHash256 shape): v0^=k0, v1^=k1, v2^=k2, v3^=k3.
+/// k3 deliberately ends in 0x19 so k0^k1^k2^k3 != 0 — the initial-state
+/// vector discriminates the key mixing rather than cancelling out.
+#[test]
+fn siphash_4key_mixing_matches_python() {
+    use origin_crypto_sdk::atomguard::siphash::SipHash256;
+    let k0 = 0x0706_0504_0302_0100u64;
+    let k1 = 0x0f0e_0d0c_0b0a_0908u64;
+    let k2 = 0x1716_1514_1312_1110u64;
+    let k3 = 0x1f1e_1d1c_1b1a_1919u64;
+
+    let mut sip = SipHash256::new(k0, k1, k2, k3);
+    assert_eq!(state_hex2(sip.get_state()), "0b1d0609031c1c0f");
+    for _ in 0..4 {
+        sip.sipround();
+    }
+    assert_eq!(state_hex2(sip.get_state()), "e415a84317bad56a");
+}
+
+/// Wipe at the 192-bit profile (3-6 rounds), 24-byte buffer — exact
+/// multiple of 8, complementing the tail-padding coverage of vector 3.
+#[test]
+fn wipe_24_byte_192bit_profile_matches_python() {
+    let k0 = 0x1122_3344_5566_7788u64;
+    let k1 = 0x99aa_bbcc_ddee_ff00u64;
+    let mut key = [0u8; 16];
+    key[..8].copy_from_slice(&k0.to_le_bytes());
+    key[8..].copy_from_slice(&k1.to_le_bytes());
+
+    let mut buf: Vec<u8> = (0x50u8..=0x67).collect();
+    keyed_xor_wipe_in_place(&mut buf, 192, &key);
+    assert_eq!(
+        hex::encode(&buf),
+        "a59b3654700a51a8c9228326613995d37bba9d39cdad4c10"
+    );
 }

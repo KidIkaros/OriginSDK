@@ -32,15 +32,24 @@ use super::rng::{global_fill, Rng};
 use super::siphash::SipHash;
 use super::AtomguardError;
 
-/// `(initial_rounds, additional_rounds)` for a given bit length — exact port
-/// of `_wipe_rounds` from the Python original.
+/// `(initial_rounds, additional_rounds)` for a given bit length.
+///
+/// Faithful to `cryp`'s `_wipe_rounds` through 256 bits — (2, 4), (3, 6),
+/// (4, 8). The flattening above 192 bits in cryp was confirmed deliberate
+/// (owner, 2026-12-09). **First intentional SDK evolution:** the 512-bit
+/// tier un-flattens to (8, 16) — 512-bit secrets are the long-term roots
+/// of the vault hierarchy and warrant the deepest hardening. cryp's (4, 8)
+/// baseline for this tier is preserved in the provenance vectors as the
+/// documented point of departure.
 pub fn wipe_rounds(bit_length: usize) -> (usize, usize) {
     if bit_length <= 128 {
         (2, 4)
     } else if bit_length <= 192 {
         (3, 6)
-    } else {
+    } else if bit_length <= 256 {
         (4, 8)
+    } else {
+        (8, 16)
     }
 }
 

@@ -1948,3 +1948,132 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+
+    fn inputs() -> (Vec<&'static [u8]>, Vec<&'static [u8]>, Vec<&'static [u8]>) {
+        let pks: Vec<&[u8]> = vec![b"pk-x25519-32bytes-padded-to-len!", b"pk-ntru"];
+        let cts: Vec<&[u8]> = vec![b"ct-x", b"ct-ntru"];
+        let secrets: Vec<&[u8]> = vec![b"ss-x25519-32-byte-secret-value!", b"ss-ntru"];
+        (pks, cts, secrets)
+    }
+
+    #[test]
+    fn v2_output_length_bounds_enforced() {
+        let (pks, cts, secrets) = inputs();
+        let mut empty = [];
+        assert!(
+            combine_shared_secrets_v2(0x0004, b"t", &pks, &cts, &secrets, None, &mut empty)
+                .is_err(),
+            "empty output rejected"
+        );
+        let mut oversized = vec![0u8; MAX_OUTPUT_V2 + 1];
+        assert!(
+            combine_shared_secrets_v2(0x0004, b"t", &pks, &cts, &secrets, None, &mut oversized)
+                .is_err(),
+            "oversized output rejected"
+        );
+        let mut ok = [0u8; 32];
+        assert!(
+            combine_shared_secrets_v2(0x0004, b"t", &pks, &cts, &secrets, None, &mut ok).is_ok()
+        );
+    }
+
+    #[test]
+    fn v2_dual_output_length_bounds_enforced() {
+        let (pks, cts, secrets) = inputs();
+        let mut empty = [];
+        assert!(combine_shared_secrets_v2_dual(
+            0x0006, b"t", &pks, &cts, &secrets, None, &mut empty
+        )
+        .is_err());
+        let mut ok = [0u8; 32];
+        assert!(
+            combine_shared_secrets_v2_dual(0x0006, b"t", &pks, &cts, &secrets, None, &mut ok)
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn v2_empty_secrets_rejected() {
+        let (pks, cts, _) = inputs();
+        let mut out = [0u8; 32];
+        let no_secrets: Vec<&[u8]> = vec![];
+        assert!(
+            combine_shared_secrets_v2(0x0004, b"t", &pks, &cts, &no_secrets, None, &mut out)
+                .is_err(),
+            "no secrets must fail"
+        );
+    }
+
+    #[test]
+    fn v2_determinism_and_input_sensitivity() {
+        let (pks, cts, secrets) = inputs();
+        let mut a = [0u8; 32];
+        let mut b = [0u8; 32];
+        combine_shared_secrets_v2(0x0004, b"transcript", &pks, &cts, &secrets, None, &mut a)
+            .expect("ok");
+        combine_shared_secrets_v2(0x0004, b"transcript", &pks, &cts, &secrets, None, &mut b)
+            .expect("ok");
+        assert_eq!(a, b, "same inputs deterministic");
+        let mut c = [0u8; 32];
+        combine_shared_secrets_v2(0x0005, b"transcript", &pks, &cts, &secrets, None, &mut c)
+            .expect("ok");
+        assert_ne!(a, c, "suite_id must be bound");
+        let mut d = [0u8; 32];
+        combine_shared_secrets_v2(
+            0x0004,
+            b"other-transcript",
+            &pks,
+            &cts,
+            &secrets,
+            None,
+            &mut d,
+        )
+        .expect("ok");
+        assert_ne!(a, d, "transcript must be bound");
+        let mut e = [0u8; 32];
+        combine_shared_secrets_v2(
+            0x0004,
+            b"transcript",
+            &pks,
+            &cts,
+            &secrets,
+            Some(b"psk"),
+            &mut e,
+        )
+        .expect("ok");
+        assert_ne!(a, e, "psk must change output");
+        // dual differs from single-channel at identical inputs
+        let mut dual = [0u8; 32];
+        combine_shared_secrets_v2_dual(
+            0x0004,
+            b"transcript",
+            &pks,
+            &cts,
+            &secrets,
+            None,
+            &mut dual,
+        )
+        .expect("ok");
+        assert_ne!(a, dual, "dual-KDF channel must differ from single");
+    }
+
+    #[test]
+    fn confirmation_tag_transcript_bound() {
+        let key = [7u8; 32];
+        let t1 = derive_confirmation_tag(&key, b"transcript-1");
+        let t2 = derive_confirmation_tag(&key, b"transcript-1");
+        let t3 = derive_confirmation_tag(&key, b"transcript-2");
+        assert_eq!(t1, t2);
+        assert_ne!(t1, t3, "tag must bind the transcript");
+        let key2 = [8u8; 32];
+        assert_ne!(
+            t1,
+            derive_confirmation_tag(&key2, b"transcript-1"),
+            "tag must bind the key"
+        );
+    }
+}

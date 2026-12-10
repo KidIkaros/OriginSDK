@@ -223,6 +223,38 @@ jobs:
           name: coverage-report
           path: tarpaulin-report.html
 
+  coverage-full:
+    name: Coverage (full scope, informational)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cargo-tarpaulin
+        uses: baptiste0928/cargo-install@v3
+        with:
+          crate: cargo-tarpaulin
+          version: "0.37"
+      - name: Measure full-scope coverage
+        # Two-number philosophy: the gated job measures --lib (fast, merge-
+        # blocking, regression-proof). This job measures what the test suite
+        # actually exercises overall — lib plus every integration target —
+        # because integration tests are real coverage and the honest number
+        # matters even where it cannot be merge-gated cheaply. Informational
+        # only: no fail-under. Excluded: slhdsa_signing (prohibitively slow
+        # under llvm instrumentation per the gated job's own history) and
+        # timing_decapsulation (meaningless instrumented — it is a release-
+        # mode measurement harness). atomguard included: the suite is part
+        # of the honest surface.
+        run: |
+          cargo tarpaulin             --features slh-dsa,pqc-simd,test-utils,atomguard             --engine Llvm             --timeout 900             --out Html             --lib             --test adversarial --test atomguard_provenance --test cpace             --test ct_confirm_static --test decaf448 --test differential_tests             --test ed448_slhdsa_hybrid --test falcon_kat --test format_golden_vectors             --test fuzz_like_testing --test hybrid_golden_vectors --test hybrid_rigorous             --test hybrid_security --test integration_tests --test known_answer_vectors             --test malformed_input --test ntru_prime_kat --test proptest_crypto             --test recovery_phrase_v2 --test rng_and_cache --test structural_integration             --test timing_tests --test x25519_key_agreement
+      - name: Upload full-scope coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-full-report
+          path: tarpaulin-report.html
+
   msrv:
     name: MSRV (1.95)
     runs-on: ubuntu-latest

@@ -100,11 +100,21 @@ impl SeedHandle {
         if self.is_expired() {
             return None;
         }
+        // Output-length separation: the requested length is part of the
+        // derivation input, so the same domain+info at different lengths
+        // yields independent keys rather than prefix-related ones (the T3
+        // sweep's one actionable catch). The frame is length-prefixed on
+        // `info` so the encoding is injective for arbitrary byte strings:
+        // no (info, len) pair can alias another.
+        let mut framed_info = Vec::with_capacity(4 + info.len() + 8);
+        framed_info.extend_from_slice(&(info.len() as u32).to_be_bytes());
+        framed_info.extend_from_slice(info.as_bytes());
+        framed_info.extend_from_slice(&(len as u64).to_be_bytes());
         let mut output = vec![0u8; len];
         crate::kdf::hkdf::hkdf_sha3_256(
             &self.seed,
             Some(domain.as_bytes()),
-            info.as_bytes(),
+            &framed_info,
             &mut output,
         )
         .ok()
@@ -370,6 +380,13 @@ mod coverage_tests {
         );
         let k64 = h.derive_key("dom", "info", 64).expect("derive");
         assert_eq!(k64.len(), 64);
+        // output-length separation: the 32-byte key must NOT be a prefix of
+        // the 64-byte key at identical domain+info (T3 regression)
+        assert_ne!(
+            k1[..],
+            k64[..32],
+            "length must be bound into the derivation"
+        );
     }
 
     #[test]

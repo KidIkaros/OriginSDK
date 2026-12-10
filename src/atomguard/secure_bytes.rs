@@ -46,13 +46,20 @@ pub fn wipe_rounds(bit_length: usize) -> (usize, usize) {
 
 /// Deterministic core of the wipe, factored out so it is testable against
 /// cross-language reference vectors: overwrite `data` in place with the
-/// keyed-XOR stream for the given keys and bit length.
+/// keyed-XOR stream for the given 16-byte key material and bit length.
 ///
 /// This function is total — no RNG, no allocation, no failure modes.
-pub fn keyed_xor_wipe_in_place(data: &mut [u8], bit_length: usize, k0: u64, k1: u64) {
+pub fn keyed_xor_wipe_in_place(data: &mut [u8], bit_length: usize, key: &[u8; 16]) {
     if data.is_empty() {
         return;
     }
+
+    let mut k0_bytes = [0u8; 8];
+    let mut k1_bytes = [0u8; 8];
+    k0_bytes.copy_from_slice(&key[..8]);
+    k1_bytes.copy_from_slice(&key[8..]);
+    let k0 = u64::from_le_bytes(k0_bytes);
+    let k1 = u64::from_le_bytes(k1_bytes);
 
     let (initial, additional) = wipe_rounds(bit_length);
     let mut siphash = SipHash::with_keys_2(k0, k1);
@@ -110,31 +117,60 @@ impl SecureBytes {
         }
     }
 
-    /// Wipe keys from the process-global Atomguard RNG — the documented
-    /// fallback when no caller-supplied `Rng` exists. On RNG failure the
-    /// keys degrade to zero (still an overwrite on wipe, never a skip).
-    fn fresh_keys_global() -> [u8; 16] {
+    /// Wipe keys from the process-global Atomguard RNG, propagating
+    /// failure — the primary, honest path.
+    fn fresh_keys_global_fallible() -> Result<[u8; 16], AtomguardError> {
         let mut keys = [0u8; 16];
-        if global_fill(&mut keys).is_err() {
-            keys = [0u8; 16];
-        }
-        keys
+        global_fill(&mut keys)?;
+        Ok(keys)
     }
 
     /// New buffer; bit length defaults to `data.len() * 8`, matching the
     /// Python default. Wipe keys come from the process-global RNG.
-    pub fn new(data: &[u8]) -> Self {
+    ///
+    /// This is the primary constructor: RNG failure is reported rather
+    /// than silently degraded, because zero wipe keys in the XOR
+    /// construction mean a publicly-computable keystream — barely a wipe
+    /// at all.
+    ///
+    /// # Errors
+    /// Returns `AtomguardError::Rng` if the global RNG fails.
+    pub fn try_new(data: &[u8]) -> Result<Self, AtomguardError> {
         let bit_length = data.len() * 8;
-        let keys = Self::fresh_keys_global();
-        Self::build(data, bit_length, keys)
+        let keys = Self::fresh_keys_global_fallible()?;
+        Ok(Self::build(data, bit_length, keys))
     }
 
-    /// New buffer with an explicit security bit length — selects the wipe
-    /// round profile independently of the buffer size, as the prototype's
-    /// `SecureBytes128/192/256` subclasses did.
+    /// Fallible constructor with an explicit wipe round profile.
+    ///
+    /// # Errors
+    /// Returns `AtomguardError::Rng` if the global RNG fails.
+    pub fn try_with_bit_length(data: &[u8], bit_length: usize) -> Result<Self, AtomguardError> {
+        let keys = Self::fresh_keys_global_fallible()?;
+        Ok(Self::build(data, bit_length, keys))
+    }
+
+    /// New buffer; bit length defaults to `data.len() * 8`.
+    ///
+    /// **Convenience wrapper with documented degradation:** on RNG failure
+    /// the wipe keys degrade to zero — the wipe still overwrites (never a
+    /// silent skip) but with a publicly-computable keystream. Prefer
+    /// [`SecureBytes::try_new`] and handle the error.
+    pub fn new(data: &[u8]) -> Self {
+        Self::try_new(data).unwrap_or_else(|_| {
+            let bit_length = data.len() * 8;
+            Self::build(data, bit_length, [0u8; 16])
+        })
+    }
+
+    /// Infallible constructor with an explicit security bit length —
+    /// selects the wipe round profile as the prototype's
+    /// `SecureBytes128/192/256/512` subclasses did. Same documented
+    /// degradation as [`SecureBytes::new`]; prefer
+    /// [`SecureBytes::try_with_bit_length`].
     pub fn with_bit_length(data: &[u8], bit_length: usize) -> Self {
-        let keys = Self::fresh_keys_global();
-        Self::build(data, bit_length, keys)
+        Self::try_with_bit_length(data, bit_length)
+            .unwrap_or_else(|_| Self::build(data, bit_length, [0u8; 16]))
     }
 
     /// New buffer keyed from a caller-supplied [`Rng`]. This is the
@@ -246,21 +282,12 @@ impl SecureBytes {
     /// failure: a wipe with zero keys still overwrites with a structured
     /// stream — degradation, never a silent skip.
     pub fn wipe(&mut self) {
-        let mut k0_bytes = [0u8; 8];
-        let mut k1_bytes = [0u8; 8];
-        k0_bytes.copy_from_slice(&self.wipe_keys[..8]);
-        k1_bytes.copy_from_slice(&self.wipe_keys[8..]);
-        let k0 = u64::from_le_bytes(k0_bytes);
-        let k1 = u64::from_le_bytes(k1_bytes);
-
-        keyed_xor_wipe_in_place(&mut self.data, self.bit_length, k0, k1);
+        keyed_xor_wipe_in_place(&mut self.data, self.bit_length, &self.wipe_keys);
 
         // Keys generated at construction are destroyed here — after this
         // point neither the plaintext nor the means to reverse the XOR
         // stream exist in this object.
         crate::internal::zeroize::secure_zero_memory(&mut self.wipe_keys);
-        crate::internal::zeroize::secure_zero_memory(&mut k0_bytes);
-        crate::internal::zeroize::secure_zero_memory(&mut k1_bytes);
         self.data.clear();
     }
 }

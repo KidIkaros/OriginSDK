@@ -59,8 +59,8 @@ pub enum AtomguardError {
     Rng,
     /// Argon2id key derivation failure.
     KeyDerivation,
-    /// Entropy pool or key-erasing core failure (derivation/mixing).
-    Entropy,
+    /// Key/stream derivation failure inside the pool or key-erasing core.
+    Derivation,
     /// Fewer than `MIN_SEED_ENTROPY` bytes of real entropy absorbed.
     InsufficientEntropy,
     /// Keystream output counter exhaustion.
@@ -72,7 +72,7 @@ impl fmt::Display for AtomguardError {
         match self {
             Self::Rng => write!(f, "operating-system RNG failure"),
             Self::KeyDerivation => write!(f, "argon2id key derivation failure"),
-            Self::Entropy => write!(f, "entropy pool or key-erasing core failure"),
+            Self::Derivation => write!(f, "entropy pool or key-erasing core derivation failure"),
             Self::InsufficientEntropy => write!(f, "insufficient entropy absorbed"),
             Self::OutputTooLarge => write!(f, "keystream output counter exhaustion"),
         }

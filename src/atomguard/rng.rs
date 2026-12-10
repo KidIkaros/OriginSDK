@@ -63,6 +63,36 @@ fn wipe(buf: &mut [u8]) {
     secure_zero_memory(buf);
 }
 
+/// XOR the dual BLAKE3 hedge into `target`: the first 32 bytes against
+/// `hedge_a`, the remainder against `hedge_b`. This combiner is a
+/// security-relevant invariant of the suite — it is what makes the
+/// construction survive a break in either hash family — so it exists
+/// exactly once, here.
+fn xor_dual_hedge(target: &mut [u8], hedge_a: &[u8; 32], hedge_b: &[u8; 32]) {
+    for (i, byte) in target.iter_mut().enumerate() {
+        *byte ^= if i < 32 { hedge_a[i] } else { hedge_b[i - 32] };
+    }
+}
+
+/// Derive a 12-byte nonce: HKDF-SHA3-256 extraction XORed with a BLAKE3
+/// hedge, same combiner discipline as the key material.
+fn derive_hedged_nonce(
+    hkdf_ikm: &[u8],
+    hkdf_salt: Option<&[u8]>,
+    hedge_context: &str,
+    hedge_input: &[u8],
+) -> Result<[u8; 12], AtomguardError> {
+    let mut nonce = [0u8; 12];
+    hkdf_sha3_256(hkdf_ikm, hkdf_salt, b"atomguard/rng/core/nonce/v1", &mut nonce)
+        .map_err(|_| AtomguardError::Derivation)?;
+    let mut hedge = blake3::derive_key(hedge_context, hedge_input);
+    for i in 0..12 {
+        nonce[i] ^= hedge[i];
+    }
+    wipe(&mut hedge);
+    Ok(nonce)
+}
+
 // ============================================================================
 // Entropy pool — multi-source accumulator with dual-hash combiner
 // ============================================================================
@@ -150,7 +180,7 @@ impl EntropyPool {
         let mut info = Vec::with_capacity(48);
         info.extend_from_slice(b"atomguard/rng/pool/extract/v1");
         info.extend_from_slice(&self.epoch.to_le_bytes());
-        hkdf_sha3_256(&self.state, None, &info, out).map_err(|_| AtomguardError::Entropy)?;
+        hkdf_sha3_256(&self.state, None, &info, out).map_err(|_| AtomguardError::Derivation)?;
         wipe(&mut info);
 
         // Ratchet so a second extraction without new entropy is independent.
@@ -176,7 +206,7 @@ impl EntropyPool {
             b"atomguard/rng/pool/hkdf/v1",
             &mut mixed,
         )
-        .map_err(|_| AtomguardError::Entropy)?;
+        .map_err(|_| AtomguardError::Derivation)?;
 
         let mut blake_input = Vec::with_capacity(STATE_LEN + input.len());
         blake_input.extend_from_slice(&self.state);
@@ -184,10 +214,7 @@ impl EntropyPool {
 
         let mut hedge_a = blake3::derive_key("atomguard/rng/pool/blake3-a/v1", &blake_input);
         let mut hedge_b = blake3::derive_key("atomguard/rng/pool/blake3-b/v1", &blake_input);
-        for i in 0..32 {
-            mixed[i] ^= hedge_a[i];
-            mixed[32 + i] ^= hedge_b[i];
-        }
+        xor_dual_hedge(&mut mixed, &hedge_a, &hedge_b);
 
         self.state = mixed;
         self.epoch = self.epoch.wrapping_add(1);
@@ -277,7 +304,7 @@ impl KeyErasingCore {
             b"atomguard/rng/core/key/v1",
             &mut material[..key_len],
         )
-        .map_err(|_| AtomguardError::Entropy)?;
+        .map_err(|_| AtomguardError::Derivation)?;
 
         let mut hedge_input = Vec::with_capacity(seed.len() + 1);
         hedge_input.extend_from_slice(seed);
@@ -285,22 +312,14 @@ impl KeyErasingCore {
 
         let mut hedge_a = blake3::derive_key("atomguard/rng/core/key-a/v1", &hedge_input);
         let mut hedge_b = blake3::derive_key("atomguard/rng/core/key-b/v1", &hedge_input);
-        for i in 0..key_len {
-            material[i] ^= if i < 32 { hedge_a[i] } else { hedge_b[i - 32] };
-        }
+        xor_dual_hedge(&mut material[..key_len], &hedge_a, &hedge_b);
 
-        let mut nonce = [0u8; 12];
-        hkdf_sha3_256(
+        let mut nonce = derive_hedged_nonce(
             &material[..key_len],
             None,
-            b"atomguard/rng/core/nonce/v1",
-            &mut nonce,
-        )
-        .map_err(|_| AtomguardError::Entropy)?;
-        let mut nonce_hedge = blake3::derive_key("atomguard/rng/core/nonce-a/v1", &hedge_input);
-        for i in 0..12 {
-            nonce[i] ^= nonce_hedge[i];
-        }
+            "atomguard/rng/core/nonce-a/v1",
+            &hedge_input,
+        )?;
 
         let core = Self {
             cipher,
@@ -312,7 +331,6 @@ impl KeyErasingCore {
 
         wipe(&mut material);
         wipe(&mut nonce);
-        wipe(&mut nonce_hedge);
         wipe(&mut hedge_a);
         wipe(&mut hedge_b);
         wipe(&mut hedge_input);
@@ -410,29 +428,18 @@ impl KeyErasingCore {
             b"atomguard/rng/core/rekey/v1",
             &mut next_key[..key_len],
         )
-        .map_err(|_| AtomguardError::Entropy)?;
+        .map_err(|_| AtomguardError::Derivation)?;
 
         let mut hedge_a = blake3::derive_key("atomguard/rng/core/rekey-a/v1", &mac_input);
         let mut hedge_b = blake3::derive_key("atomguard/rng/core/rekey-b/v1", &mac_input);
-        let mut hedge = [0u8; 64];
-        hedge[..32].copy_from_slice(&hedge_a);
-        hedge[32..].copy_from_slice(&hedge_b);
-        for i in 0..key_len {
-            next_key[i] ^= hedge[i];
-        }
+        xor_dual_hedge(&mut next_key[..key_len], &hedge_a, &hedge_b);
 
-        let mut next_nonce = [0u8; 12];
-        hkdf_sha3_256(
+        let mut next_nonce = derive_hedged_nonce(
             &next_key[..key_len],
             Some(material),
-            b"atomguard/rng/core/nonce/v1",
-            &mut next_nonce,
-        )
-        .map_err(|_| AtomguardError::Entropy)?;
-        let mut nonce_hedge = blake3::derive_key("atomguard/rng/core/nonce-h/v1", &mac_input);
-        for i in 0..12 {
-            next_nonce[i] ^= nonce_hedge[i];
-        }
+            "atomguard/rng/core/nonce-h/v1",
+            &mac_input,
+        )?;
 
         // Ordering is deliberate, do not "optimize": all fallible allocation
         // in `rekey` happens above this point, so no panic can leave a
@@ -452,7 +459,6 @@ impl KeyErasingCore {
         wipe(&mut mac_input);
         wipe(&mut hedge_a);
         wipe(&mut hedge_b);
-        wipe(&mut nonce_hedge);
         Ok(())
     }
 }
@@ -504,7 +510,12 @@ impl Rng {
     pub fn from_seed_with_cipher(seed: &[u8], cipher: Cipher) -> Result<Self, AtomguardError> {
         let mut pool = EntropyPool::new();
         pool.absorb(EntropySource::Seed, seed)?;
+        Self::finish(pool, cipher)
+    }
 
+    /// Shared constructor tail: extract seed material from the pool, build
+    /// the core, wipe the intermediate.
+    fn finish(mut pool: EntropyPool, cipher: Cipher) -> Result<Self, AtomguardError> {
         let mut material = [0u8; 64];
         pool.extract(&mut material)?;
         let core = KeyErasingCore::from_seed(cipher, &material)?;
@@ -535,12 +546,7 @@ impl Rng {
         pool.absorb(EntropySource::OsSecondary, &secondary)?;
         wipe(&mut secondary);
 
-        let mut material = [0u8; 64];
-        pool.extract(&mut material)?;
-        let core = KeyErasingCore::from_seed(cipher, &material)?;
-        wipe(&mut material);
-
-        Ok(Self { pool, core })
+        Self::finish(pool, cipher)
     }
 
     /// Fill `dest` with keystream bytes.

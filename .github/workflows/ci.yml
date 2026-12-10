@@ -74,6 +74,20 @@ jobs:
       - run: cargo test --test rng_and_cache -- --test-threads=2
         timeout-minutes: 30
 
+  timing-decapsulation:
+    name: Timing measurement (release, dudect-style)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Release mode is mandatory: debug-profile arithmetic is orders of
+      # magnitude slower and measures the compiler, not the production shape.
+      # The harness self-validates via its negative control — a noise-dominated
+      # runner fails loudly rather than passing silently.
+      - run: cargo test --release --test timing_decapsulation --features hqc -- --test-threads=1
+        timeout-minutes: 20
+
   test-features:
     name: Test (all features)
     runs-on: ubuntu-latest

@@ -200,13 +200,19 @@ fn timing_sntrup761_decap_valid_vs_corrupted() {
 
     let (pk, sk) = NtruPrime::generate_keypair(&mut drbg);
     let (ct_valid, _ss) = NtruPrime::encapsulate(&pk, &mut drbg);
-    let mut corrupted_ct = ct_valid.clone();
-
-    // Corruption: one random byte-flip per sample, restored afterwards, so the
-    // class samples the corruption space rather than one fixed bitflip. The
-    // flip/restore cost is single-digit nanoseconds against millisecond-scale
-    // decapsulation — below the noise floor and identical across the class.
+    // Pre-build corrupted ciphertexts outside the measurement, same method
+    // as the HQC test — see the note there.
     let mut corruption_rng = XorShift64(0x6a09_e667_f3bc_c909 | 1);
+    let corrupted_cts: Vec<_> = (0..64)
+        .map(|_| {
+            let mut bytes = ct_valid.clone();
+            let pos = corruption_rng.below(bytes.len());
+            bytes[pos] ^= 0x01;
+            bytes
+        })
+        .collect();
+    let mut pick = 0usize;
+
     let samples = measure_interleaved(
         choose_pairs(2_000_000, 8_000),
         &mut rng,
@@ -214,13 +220,9 @@ fn timing_sntrup761_decap_valid_vs_corrupted() {
             let _ = black_box(NtruPrime::decapsulate(black_box(&ct_valid), black_box(&sk)));
         },
         || {
-            let pos = corruption_rng.below(corrupted_ct.len());
-            corrupted_ct[pos] ^= 0x01;
-            let r = black_box(NtruPrime::decapsulate(
-                black_box(&corrupted_ct),
-                black_box(&sk),
-            ));
-            corrupted_ct[pos] ^= 0x01;
+            let ct_bad = &corrupted_cts[pick & 63];
+            pick = pick.wrapping_add(1);
+            let r = black_box(NtruPrime::decapsulate(black_box(ct_bad), black_box(&sk)));
             let _ = black_box(r);
         },
     );
@@ -241,10 +243,24 @@ fn timing_hqc128_decap_valid_vs_corrupted() {
     let (dk, ek) = Hqc128Kem::generate_keypair_from_seed(&seed);
     let (ct_valid, _ss) = Hqc128Kem::encapsulate(&ek, &mut drbg).expect("encapsulate");
 
-    let mut ct_bytes = ct_valid.as_bytes();
-    let len = ct_bytes.len();
-
+    // Pre-build corrupted ciphertext objects OUTSIDE the measurement: the
+    // timed region must contain nothing but `decapsulate`. (An earlier
+    // revision parsed inside the measured closure — asymmetric harness noise.)
+    // 64 single-bit-flip variants spread across the ciphertext body; samples
+    // cycle round-robin, so the class covers the corruption space while every
+    // iteration does identical bookkeeping work.
+    let base_bytes = ct_valid.as_bytes();
     let mut corruption_rng = XorShift64(0xbb67_ae85_84ca_a73b | 1);
+    let corrupted_cts: Vec<Hqc128Ciphertext> = (0..64)
+        .map(|_| {
+            let mut bytes = base_bytes;
+            let pos = corruption_rng.below(bytes.len());
+            bytes[pos] ^= 0x01;
+            Hqc128Ciphertext::from_bytes(&bytes).expect("fixed-length encoding always parses")
+        })
+        .collect();
+    let mut pick = 0usize;
+
     let samples = measure_interleaved(
         choose_pairs(2_000_000, 8_000),
         &mut rng,
@@ -252,12 +268,9 @@ fn timing_hqc128_decap_valid_vs_corrupted() {
             let _ = black_box(Hqc128Kem::decapsulate(black_box(&dk), black_box(&ct_valid)));
         },
         || {
-            let pos = corruption_rng.below(len);
-            ct_bytes[pos] ^= 0x01;
-            if let Ok(ct_bad) = Hqc128Ciphertext::from_bytes(&ct_bytes) {
-                let _ = black_box(Hqc128Kem::decapsulate(black_box(&dk), black_box(&ct_bad)));
-            }
-            ct_bytes[pos] ^= 0x01;
+            let ct_bad = &corrupted_cts[pick & 63];
+            pick = pick.wrapping_add(1);
+            let _ = black_box(Hqc128Kem::decapsulate(black_box(&dk), black_box(ct_bad)));
         },
     );
     report_and_assert("hqc128 valid-vs-corrupted", &samples);

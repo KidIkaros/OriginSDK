@@ -293,3 +293,81 @@ mod tests {
             .is_err());
     }
 }
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+
+    fn sample() -> HybridSig {
+        HybridSig {
+            ed25519: [7u8; 64],
+            falcon: vec![3u8; 100],
+        }
+    }
+
+    #[test]
+    fn encode_decode_roundtrip() {
+        let sig = sample();
+        let mut buf = Vec::new();
+        sig.encode(&mut buf).expect("encode");
+        let mut pos = 0;
+        let back = HybridSig::decode(&buf, &mut pos).expect("decode");
+        assert_eq!(back.ed25519, sig.ed25519);
+        assert_eq!(back.falcon, sig.falcon);
+        assert_eq!(pos, buf.len(), "cursor must consume exactly the encoding");
+    }
+
+    #[test]
+    fn encode_rejects_oversized_falcon() {
+        let sig = HybridSig {
+            ed25519: [0u8; 64],
+            falcon: vec![0u8; FalconSignature::max_size() + 1],
+        };
+        let mut buf = Vec::new();
+        assert!(sig.encode(&mut buf).is_err());
+    }
+
+    #[test]
+    fn decode_rejects_truncated_input() {
+        let sig = sample();
+        let mut buf = Vec::new();
+        sig.encode(&mut buf).expect("encode");
+        for cut in [0, 2, 3, 5, buf.len() - 1] {
+            let mut pos = 0;
+            assert!(
+                HybridSig::decode(&buf[..cut], &mut pos).is_err(),
+                "cut at {cut} must fail"
+            );
+        }
+    }
+
+    #[test]
+    fn decode_at_offset_within_larger_buffer() {
+        let sig = sample();
+        let mut buf = vec![0xAAu8; 10];
+        sig.encode(&mut buf).expect("encode");
+        buf.extend_from_slice(&[0xBBu8; 5]);
+        let mut pos = 10;
+        let back = HybridSig::decode(&buf, &mut pos).expect("decode");
+        assert_eq!(back.ed25519, sig.ed25519);
+        assert_eq!(
+            pos,
+            buf.len() - 5,
+            "cursor stops after the sig, trailing bytes untouched"
+        );
+    }
+
+    #[test]
+    fn hybrid_ed448_encode_decode_roundtrip() {
+        let sig = HybridEd448Sig {
+            ed448: [9u8; 114],
+            falcon: vec![4u8; 80],
+        };
+        let mut buf = Vec::new();
+        sig.encode(&mut buf).expect("encode");
+        let mut pos = 0;
+        let back = HybridEd448Sig::decode(&buf, &mut pos).expect("decode");
+        assert_eq!(back.ed448, sig.ed448);
+        assert_eq!(back.falcon, sig.falcon);
+    }
+}

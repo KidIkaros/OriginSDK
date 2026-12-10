@@ -205,3 +205,33 @@ mod tests {
         assert!(bytes.is_empty());
     }
 }
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+
+    #[test]
+    fn drbg_seeded_deterministic_and_reseed_breaks_stream() {
+        let mut a = ChaCha20Drbg::from_seed([9u8; 32]);
+        let mut b = ChaCha20Drbg::from_seed([9u8; 32]);
+        assert_eq!(a.random_bytes(48), b.random_bytes(48));
+        let before = a.random_bytes(32);
+        a.reseed(b"fresh entropy");
+        let mut c = ChaCha20Drbg::from_seed([9u8; 32]);
+        let _ = c.random_bytes(32);
+        let after_reseed = a.random_bytes(32);
+        let no_reseed = c.random_bytes(32);
+        assert_ne!(after_reseed, no_reseed, "reseed must alter the stream");
+        let _ = before;
+    }
+
+    #[test]
+    fn os_entropy_and_fill_and_try() {
+        let mut d = ChaCha20Drbg::from_os_entropy();
+        let mut buf = [0u8; 100];
+        d.fill(&mut buf);
+        assert!(buf.iter().any(|&x| x != 0));
+        let mut d2 = ChaCha20Drbg::try_from_os_entropy().expect("rng");
+        assert_eq!(d2.try_random_bytes(17).expect("bytes").len(), 17);
+    }
+}

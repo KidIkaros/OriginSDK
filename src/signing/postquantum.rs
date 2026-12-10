@@ -182,3 +182,50 @@ mod tests {
         assert!(s.verify(msg, &sig));
     }
 }
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+
+    #[test]
+    fn falcon1024_signer_seed_determinism_and_roundtrip() {
+        let s1 = Falcon1024Signer::from_seed(&[11u8; 32]).expect("seed");
+        let s2 = Falcon1024Signer::from_seed(&[11u8; 32]).expect("seed");
+        assert_eq!(s1.public_key_bytes(), s2.public_key_bytes());
+        let sig = s1.sign(b"payload").expect("sign");
+        assert!(s1.verify(b"payload", &sig));
+        assert!(!s1.verify(b"other", &sig));
+        assert!(Falcon1024Signer::verify_with_pubkey(
+            &s1.public_key_bytes(),
+            b"payload",
+            &sig
+        ));
+        assert!(!Falcon1024Signer::verify_with_pubkey(
+            &s1.public_key_bytes(),
+            b"other",
+            &sig
+        ));
+    }
+
+    #[test]
+    fn falcon1024_wrong_key_and_debug() {
+        let s1 = Falcon1024Signer::from_seed(&[11u8; 32]).expect("seed");
+        let s2 = Falcon1024Signer::from_seed(&[12u8; 32]).expect("seed");
+        let sig = s1.sign(b"m").expect("sign");
+        assert!(!Falcon1024Signer::verify_with_pubkey(
+            &s2.public_key_bytes(),
+            b"m",
+            &sig
+        ));
+        assert!(format!("{s1:?}").contains("Falcon1024"));
+    }
+
+    #[test]
+    fn falcon512_signer_roundtrip() {
+        let s = Falcon512Signer::from_seed(&[21u8; 32]);
+        let sig = s.sign(b"data").expect("sign");
+        assert!(s.verify(b"data", &sig));
+        assert!(!s.verify(b"other", &sig));
+        assert!(format!("{s:?}").contains("Falcon512"));
+    }
+}

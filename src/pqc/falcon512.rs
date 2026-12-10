@@ -239,3 +239,73 @@ mod tests {
         assert_eq!(sk.as_bytes().len(), 1281, "Private key must be 1281 bytes");
     }
 }
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+
+    fn keypair() -> (Falcon512PrivateKey, Falcon512PublicKey) {
+        generate_keypair([42u8; 32])
+    }
+
+    #[test]
+    fn public_key_length_validation() {
+        assert!(Falcon512PublicKey::from_bytes(&[0u8; 896]).is_err());
+        assert!(Falcon512PublicKey::from_bytes(&[0u8; 898]).is_err());
+        assert!(Falcon512PublicKey::from_bytes(&[0u8; 897]).is_ok());
+        assert_eq!(
+            Falcon512PublicKey::from_bytes(&[7u8; 897])
+                .unwrap()
+                .as_bytes()
+                .len(),
+            897
+        );
+    }
+
+    #[test]
+    fn private_key_length_validation_and_clone_debug() {
+        assert!(Falcon512PrivateKey::from_bytes(&[0u8; 1280]).is_err());
+        assert!(Falcon512PrivateKey::from_bytes(&[0u8; 1282]).is_err());
+        let sk = Falcon512PrivateKey::from_bytes(&[9u8; 1281]).expect("len");
+        assert_eq!(sk.as_bytes().len(), 1281);
+        let sk2 = sk.clone();
+        assert_eq!(sk.as_bytes(), sk2.as_bytes());
+        assert!(format!("{sk:?}").contains("REDACTED"));
+    }
+
+    #[test]
+    fn signature_size_validation() {
+        assert!(Falcon512Signature::from_bytes(&vec![0u8; MAX_SIGNATURE_LEN + 1]).is_err());
+        assert!(Falcon512Signature::from_bytes(&vec![0u8; MAX_SIGNATURE_LEN]).is_ok());
+        assert!(Falcon512Signature::from_bytes(b"short").is_ok());
+    }
+
+    #[test]
+    fn keygen_deterministic_and_sign_verify_roundtrip() {
+        let (sk1, pk1) = keypair();
+        let (sk2, pk2) = generate_keypair([42u8; 32]);
+        assert_eq!(
+            pk1.as_bytes(),
+            pk2.as_bytes(),
+            "seeded keygen deterministic"
+        );
+        assert_eq!(sk1.as_bytes(), sk2.as_bytes());
+        let sig = sign(b"message", &sk1).expect("sign");
+        assert!(sig.0.len() <= MAX_SIGNATURE_LEN);
+        assert!(verify(b"message", &sig, &pk1));
+        assert!(!verify(b"other", &sig, &pk1), "wrong message must reject");
+        let (_, pk_other) = generate_keypair([43u8; 32]);
+        assert!(
+            !verify(b"message", &sig, &pk_other),
+            "wrong key must reject"
+        );
+    }
+
+    #[test]
+    fn sign_deterministic_reproducible() {
+        let (sk, _) = keypair();
+        let s1 = sign_deterministic(b"m", &sk, &[1u8; 32]).expect("sign");
+        let s2 = sign_deterministic(b"m", &sk, &[1u8; 32]).expect("sign");
+        assert_eq!(s1.0, s2.0, "same nonce seed must reproduce");
+    }
+}

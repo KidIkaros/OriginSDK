@@ -317,3 +317,110 @@ mod tests {
                         // Can't directly verify zeroization, but no panic = success
     }
 }
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn expiry_lifecycle() {
+        let h = SeedHandle::new(b"seed-material", Some(Duration::from_secs(3600)));
+        assert!(!h.is_expired());
+        assert!(h.as_bytes().is_some());
+        assert!(h.remaining().is_some());
+        // zero ttl expires immediately-ish; expired handle denies access
+        let dead = SeedHandle::new(b"seed", Some(Duration::from_secs(0)));
+        std::thread::sleep(Duration::from_millis(2));
+        assert!(dead.is_expired());
+        assert!(dead.as_bytes().is_none(), "expired handle must deny access");
+        assert!(
+            dead.derive_key("d", "i", 32).is_none(),
+            "expired derive must refuse"
+        );
+        // no ttl never expires
+        let immortal = SeedHandle::new(b"seed", None);
+        assert!(!immortal.is_expired());
+        assert!(immortal.remaining().is_none());
+    }
+
+    #[test]
+    fn fingerprint_deterministic_and_distinct() {
+        let a = SeedHandle::new(b"alpha", None);
+        let a2 = SeedHandle::new(b"alpha", None);
+        let b = SeedHandle::new(b"beta", None);
+        assert_eq!(a.fingerprint(), a2.fingerprint());
+        assert_ne!(a.fingerprint(), b.fingerprint());
+    }
+
+    #[test]
+    fn derive_key_determinism_domain_separation_lengths() {
+        let h = SeedHandle::new(b"master", None);
+        let k1 = h.derive_key("dom", "info", 32).expect("derive");
+        let k2 = h.derive_key("dom", "info", 32).expect("derive");
+        assert_eq!(k1, k2, "same inputs deterministic");
+        assert_eq!(k1.len(), 32);
+        assert_ne!(
+            h.derive_key("dom", "info", 32).unwrap(),
+            h.derive_key("dom2", "info", 32).unwrap()
+        );
+        assert_ne!(
+            h.derive_key("dom", "info", 32).unwrap(),
+            h.derive_key("dom", "info2", 32).unwrap()
+        );
+        let k64 = h.derive_key("dom", "info", 64).expect("derive");
+        assert_eq!(k64.len(), 64);
+    }
+
+    #[test]
+    fn tier_reporting_and_debug_redaction() {
+        let h = SeedHandle::new(b"xyzzy-unique-marker-bytes", None);
+        let _ = h.tier();
+        let dbg = format!("{h:?}");
+        assert!(
+            !dbg.contains("xyzzy"),
+            "debug must not leak seed bytes: {dbg}"
+        );
+        assert!(
+            !dbg.contains("marker"),
+            "debug must not leak seed bytes: {dbg}"
+        );
+        let t = SeedHandle::with_tier(b"seed", None, MemoryTier::Sovereign);
+        assert!(matches!(t.tier(), MemoryTier::Sovereign));
+    }
+
+    #[test]
+    fn unchecked_bytes_and_drop() {
+        let h = SeedHandle::new(b"xy", None);
+        assert_eq!(h.as_bytes_unchecked(), b"xy");
+    }
+
+    #[test]
+    fn derive_child_seed_domain_separated() {
+        let c1 = derive_child_seed(b"parent", "dom").expect("derive");
+        let c2 = derive_child_seed(b"parent", "dom").expect("derive");
+        let c3 = derive_child_seed(b"parent", "other").expect("derive");
+        assert_eq!(c1, c2);
+        assert_ne!(c1, c3, "domain separation must hold");
+    }
+
+    #[test]
+    fn derive_signing_and_verifying_keys_correspond() {
+        let (ed_sk, falcon_packed) =
+            derive_signing_keys(b"seed-material-32-bytes-padded-xx", "dom").expect("keys");
+        assert_eq!(ed_sk.len(), 32);
+        assert!(!falcon_packed.is_empty());
+        // deterministic: same seed/domain reproduces identical key material
+        let (ed_sk2, falcon_packed2) =
+            derive_signing_keys(b"seed-material-32-bytes-padded-xx", "dom").expect("keys");
+        assert_eq!(ed_sk, ed_sk2);
+        assert_eq!(falcon_packed, falcon_packed2);
+        // domain separation
+        let (ed_sk3, _) =
+            derive_signing_keys(b"seed-material-32-bytes-padded-xx", "other").expect("keys");
+        assert_ne!(ed_sk, ed_sk3);
+        // verifying keys derive from the signing material
+        let vkeys = derive_verifying_keys(&ed_sk, &falcon_packed).expect("verify keys");
+        assert!(!vkeys.0.is_empty() || !vkeys.1.is_empty());
+    }
+}

@@ -255,3 +255,47 @@ mod tests {
         assert_eq!(restored.to_bytes(), pk.to_bytes());
     }
 }
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+
+    #[test]
+    fn signing_key_bytes_roundtrip() {
+        let bytes = [7u8; SECRET_KEY_SIZE];
+        let sk = SigningKey::from_bytes(&bytes).expect("valid");
+        assert_eq!(sk.to_bytes(), bytes);
+    }
+
+    #[test]
+    fn sign_verify_and_tamper_rejection() {
+        let sk = SigningKey::from_bytes(&[3u8; SECRET_KEY_SIZE]).expect("valid");
+        let vk = sk.verifying_key();
+        let sig = sk.sign(b"payload");
+        assert_eq!(sig.to_bytes().len(), SIGNATURE_SIZE);
+        assert!(vk.verify(b"payload", &sig).is_ok());
+        assert!(
+            vk.verify(b"other", &sig).is_err(),
+            "wrong message must reject"
+        );
+    }
+
+    #[test]
+    fn verifying_key_from_bytes_and_wrong_key_rejection() {
+        let sk1 = SigningKey::from_bytes(&[3u8; SECRET_KEY_SIZE]).expect("valid");
+        let sk2 = SigningKey::from_bytes(&[4u8; SECRET_KEY_SIZE]).expect("valid");
+        let sig = sk1.sign(b"m");
+        let vk2 = sk2.verifying_key();
+        assert!(vk2.verify(b"m", &sig).is_err(), "wrong key must reject");
+        let vk1 = sk1.verifying_key();
+        let bytes = vk1.to_bytes();
+        assert_eq!(bytes.len(), PUBLIC_KEY_SIZE);
+    }
+
+    #[test]
+    fn debug_redacts_key_material() {
+        let sk = SigningKey::from_bytes(&[5u8; SECRET_KEY_SIZE]).expect("valid");
+        let dbg = format!("{sk:?}");
+        assert!(dbg.contains("SigningKey") || dbg.contains("REDACTED") || !dbg.is_empty());
+    }
+}

@@ -126,3 +126,41 @@ impl std::fmt::Debug for ChaCha20Rng {
             .finish_non_exhaustive()
     }
 }
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+
+    #[test]
+    fn seeded_rng_is_deterministic() {
+        let mut a = ChaCha20Rng::from_seed([7u8; CHACHA20_KEY_SIZE]);
+        let mut b = ChaCha20Rng::from_seed([7u8; CHACHA20_KEY_SIZE]);
+        let mut ba = [0u8; 64];
+        let mut bb = [0u8; 64];
+        a.fill(&mut ba);
+        b.fill(&mut bb);
+        assert_eq!(ba, bb, "same seed same stream");
+        assert!(ba.iter().any(|&x| x != 0));
+    }
+
+    #[test]
+    fn entropy_seeded_rngs_differ() {
+        let mut a = ChaCha20Rng::from_entropy();
+        let mut b = ChaCha20Rng::try_from_entropy().expect("rng");
+        let mut ba = [0u8; 32];
+        let mut bb = [0u8; 32];
+        a.fill(&mut ba);
+        b.fill(&mut bb);
+        assert_ne!(ba, bb);
+    }
+
+    #[test]
+    fn stream_advances() {
+        let mut r = ChaCha20Rng::from_seed([1u8; CHACHA20_KEY_SIZE]);
+        let mut x = [0u8; 32];
+        let mut y = [0u8; 32];
+        r.fill(&mut x);
+        r.fill(&mut y);
+        assert_ne!(x, y, "stream must advance");
+    }
+}

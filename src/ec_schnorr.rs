@@ -352,3 +352,68 @@ mod tests {
         assert_ne!(p1.commitment, p3.commitment);
     }
 }
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+
+    #[test]
+    fn prove_verify_roundtrip() {
+        let (sk, pk) = generate_keypair(&[42u8; 32]);
+        let proof = prove(&sk, b"message").expect("prove");
+        verify(&proof, &pk, b"message").expect("verify");
+    }
+
+    #[test]
+    fn wrong_message_and_wrong_key_rejected() {
+        let (sk, pk) = generate_keypair(&[42u8; 32]);
+        let (_, pk2) = generate_keypair(&[43u8; 32]);
+        let proof = prove(&sk, b"message").expect("prove");
+        assert!(verify(&proof, &pk, b"other").is_err(), "wrong message");
+        assert!(verify(&proof, &pk2, b"message").is_err(), "wrong key");
+    }
+
+    #[test]
+    fn batch_verify_mixed_validity() {
+        let (sk1, pk1) = generate_keypair(&[1u8; 32]);
+        let (sk2, pk2) = generate_keypair(&[2u8; 32]);
+        let p1 = prove(&sk1, b"m1").expect("prove");
+        let p2 = prove(&sk2, b"m2").expect("prove");
+        let good = batch_verify(
+            &[p1.clone(), p2.clone()],
+            &[&pk1, &pk2],
+            &[b"m1".as_slice(), b"m2".as_slice()],
+        );
+        assert!(good.is_ok(), "all-valid batch must pass");
+        let bad = batch_verify(
+            &[p1.clone(), p2.clone()],
+            &[&pk1, &pk2],
+            &[b"m1".as_slice(), b"WRONG".as_slice()],
+        );
+        assert!(bad.is_err(), "one-invalid batch must fail");
+    }
+
+    #[test]
+    fn schnorr_error_display_and_conversion() {
+        for e in [
+            SchnorrError::InvalidCommitment("c".into()),
+            SchnorrError::InvalidResponse("r".into()),
+            SchnorrError::InvalidPublicKey("p".into()),
+            SchnorrError::VerificationFailed,
+            SchnorrError::RngFailed,
+        ] {
+            assert!(!e.to_string().is_empty());
+            let ce: CryptoError = e.into();
+            assert!(!ce.to_string().is_empty());
+        }
+    }
+
+    #[test]
+    fn malformed_proof_rejected() {
+        let (sk, pk) = generate_keypair(&[42u8; 32]);
+        let mut proof = prove(&sk, b"message").expect("prove");
+        // corrupt the response scalar bytes
+        proof.response[0] ^= 0x01;
+        assert!(verify(&proof, &pk, b"message").is_err());
+    }
+}

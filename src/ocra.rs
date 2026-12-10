@@ -573,3 +573,99 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+    use crate::kdf::mac::HashAlgorithm;
+
+    fn req<'a>(challenge: &'a [u8], session: &'a [u8]) -> OcraRequest<'a> {
+        OcraRequest {
+            counter: 1,
+            challenge,
+            password: None,
+            session,
+            timestamp: None,
+        }
+    }
+
+    #[test]
+    fn digit_range_enforced() {
+        let key = [0u8; 20];
+        let r = req(b"ch", b"");
+        assert!(ocra(&key, &r, 3, HashAlgorithm::Sha256).is_err());
+        assert!(ocra(&key, &r, 11, HashAlgorithm::Sha256).is_err());
+        assert!(ocra(&key, &r, 4, HashAlgorithm::Sha256).is_ok());
+        assert!(ocra(&key, &r, 10, HashAlgorithm::Sha256).is_ok());
+    }
+
+    #[test]
+    fn key_length_enforced() {
+        let r = req(b"ch", b"");
+        assert!(ocra(&[0u8; 15], &r, 6, HashAlgorithm::Sha256).is_err());
+        assert!(ocra(&[0u8; 16], &r, 6, HashAlgorithm::Sha256).is_ok());
+    }
+
+    #[test]
+    fn deterministic_and_input_sensitive() {
+        let key = [7u8; 20];
+        let a = ocra(&key, &req(b"ch", b""), 6, HashAlgorithm::Sha256).expect("ok");
+        let b = ocra(&key, &req(b"ch", b""), 6, HashAlgorithm::Sha256).expect("ok");
+        assert_eq!(a.value, b.value, "same inputs deterministic");
+        let c = ocra(&key, &req(b"ch2", b""), 6, HashAlgorithm::Sha256).expect("ok");
+        assert_ne!(a.value, c.value, "challenge must affect output");
+        let mut r_ctr = req(b"ch", b"");
+        r_ctr.counter = 2;
+        let d = ocra(&key, &r_ctr, 6, HashAlgorithm::Sha256).expect("ok");
+        assert_ne!(a.value, d.value, "counter must affect output");
+        let mut r_ts = req(b"ch", b"");
+        r_ts.timestamp = Some(1000);
+        let e = ocra(&key, &r_ts, 6, HashAlgorithm::Sha256).expect("ok");
+        assert_ne!(a.value, e.value, "timestamp must affect output");
+        let mut r_pw = req(b"ch", b"");
+        r_pw.password = Some(b"pw");
+        let f = ocra(&key, &r_pw, 6, HashAlgorithm::Sha256).expect("ok");
+        assert_ne!(a.value, f.value, "password must affect output");
+    }
+
+    #[test]
+    fn format_code_width_and_verify() {
+        let key = [7u8; 20];
+        let r6 = ocra(&key, &req(b"ch", b""), 6, HashAlgorithm::Sha256).expect("ok");
+        assert_eq!(r6.format_code().len(), 6);
+        assert!(r6.format_code().chars().all(|c| c.is_ascii_digit()));
+        assert!(r6.verify(&r6));
+        let r6b = ocra(&key, &req(b"other", b""), 6, HashAlgorithm::Sha256).expect("ok");
+        assert!(
+            !r6.verify(&r6b) || r6.value == r6b.value,
+            "verify must compare values"
+        );
+        let r8 = ocra(&key, &req(b"ch", b""), 8, HashAlgorithm::Sha256).expect("ok");
+        assert_eq!(r8.format_code().len(), 8);
+    }
+
+    #[test]
+    fn algorithm_choice_changes_output() {
+        let key = [7u8; 20];
+        let r = req(b"ch", b"");
+        let s256 = ocra(&key, &r, 6, HashAlgorithm::Sha256).expect("ok");
+        let s512 = ocra(&key, &r, 6, HashAlgorithm::Sha512).expect("ok");
+        assert_ne!(s256.value % 1_000_000, s512.value % 1_000_000);
+    }
+
+    #[test]
+    fn debug_redacts_password_presence_only() {
+        let mut r = req(b"ch", b"");
+        r.password = Some(b"supersecret");
+        let dbg = format!("{r:?}");
+        assert!(
+            !dbg.contains("supersecret"),
+            "password must not appear: {dbg}"
+        );
+        let resp = OcraResponse {
+            value: 123456,
+            digits: 6,
+        };
+        assert!(format!("{resp:?}").contains("OcraResponse") || !format!("{resp:?}").is_empty());
+    }
+}

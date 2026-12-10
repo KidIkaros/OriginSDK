@@ -190,7 +190,7 @@ jobs:
       - run: cargo test --features test-utils --lib test_utils
 
   coverage:
-    name: Coverage gate (≥77%)
+    name: Coverage gate (≥88%)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -209,14 +209,14 @@ jobs:
         # llvm coverage instrumentation of their monomorphized SHAKE hot loops
         # is prohibitively slow on 4-core runners — so the suite completes in
         # minutes. 900s is ample headroom plus genuine-hang detection; the 77%
-        # gate itself is unchanged.
+        # gate itself tracks the measured floor.
         run: |
           cargo tarpaulin --lib \
             --features slh-dsa,pqc-simd,test-utils \
             --engine Llvm \
             --timeout 900 \
             --out Html \
-            --fail-under 77
+            --fail-under 88
       - name: Upload coverage report
         uses: actions/upload-artifact@v4
         with:

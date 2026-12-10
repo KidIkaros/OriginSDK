@@ -976,3 +976,54 @@ mod tests {
         assert!(matches!(err, CryptoError::InvalidParameter(_)));
     }
 }
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+
+    #[test]
+    fn phrase_length_arithmetic_consistent() {
+        for len in [PhraseLength::Words12, PhraseLength::Words24] {
+            let total = len.total_bits();
+            assert_eq!(
+                total,
+                len.entropy_bytes() * 8 + len.checksum_bits(),
+                "total = entropy bits + checksum bits"
+            );
+            assert!(len.words() >= 12);
+            assert!(len.wordlist_size() > 0);
+            assert!(len.entropy_bytes() >= 16, "at least 128 bits of entropy");
+        }
+        assert!(PhraseLength::Words24.entropy_bytes() > PhraseLength::Words12.entropy_bytes());
+        assert!(PhraseLength::Words24.words() > PhraseLength::Words12.words());
+    }
+
+    #[test]
+    fn wordlist_validation() {
+        assert!(UnicodeWordlist::new(&[]).is_err(), "empty rejected");
+        assert!(
+            UnicodeWordlist::new(&['a', 'b', 'c']).is_err(),
+            "non-power-of-2 rejected"
+        );
+        let dup: Vec<char> = vec!['x'; 16];
+        assert!(UnicodeWordlist::new(&dup).is_err(), "duplicates rejected");
+        let valid: Vec<char> = (0..16u32)
+            .filter_map(char::from_u32)
+            .map(|c| char::from_u32(c as u32 + 0x4E00).unwrap_or('a'))
+            .collect();
+        let wl = UnicodeWordlist::new(&valid).expect("valid");
+        assert_eq!(wl.len(), 16);
+        assert!(!wl.is_empty());
+        assert_eq!(wl.bits_per_word(), 4);
+        assert_eq!(wl.as_slice().len(), 16);
+        assert!(wl.get(0).is_some());
+        assert!(wl.get(15).is_some());
+        assert!(wl.get(16).is_none());
+    }
+
+    #[test]
+    fn default_wordlist_is_spec_size() {
+        let wl = UnicodeWordlist::default();
+        assert_eq!(wl.len(), DEFAULT_WORDLIST_LEN);
+    }
+}

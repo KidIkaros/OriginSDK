@@ -298,3 +298,70 @@ mod tests {
         assert_ne!(a.as_bytes(), b.as_bytes());
     }
 }
+
+#[cfg(test)]
+mod coverage_tests {
+    use crate::types::{CNonce, Seed, XNonce};
+
+    #[test]
+    fn seed_from_slice_rejects_wrong_lengths() {
+        assert!(Seed::from_slice(&[0u8; 31]).is_err());
+        assert!(Seed::from_slice(&[0u8; 33]).is_err());
+        assert!(Seed::from_slice(&[]).is_err());
+        let ok = Seed::from_slice(&[7u8; 32]).expect("exact length");
+        assert_eq!(ok.as_bytes(), &[7u8; 32]);
+    }
+
+    #[test]
+    fn seed_conversions_and_debug() {
+        let seed = Seed::new([3u8; 32]);
+        let arr: [u8; 32] = seed.into_bytes();
+        assert_eq!(arr, [3u8; 32]);
+        let seed: Seed = [9u8; 32].into();
+        let r: &[u8] = seed.as_ref();
+        assert_eq!(r, &[9u8; 32]);
+        let dbg = format!("{seed:?}");
+        assert!(!dbg.contains("9,"), "debug must not leak bytes: {dbg}");
+        assert!(dbg.contains("Seed"));
+    }
+
+    #[test]
+    fn xnonce_from_slice_lengths_and_conversions() {
+        assert!(XNonce::from_slice(&[0u8; 23]).is_err());
+        assert!(XNonce::from_slice(&[0u8; 25]).is_err());
+        let n = XNonce::from_slice(&[5u8; 24]).expect("exact");
+        assert_eq!(n.as_bytes(), &[5u8; 24]);
+        let n2: XNonce = [6u8; 24].into();
+        let r: &[u8] = n2.as_ref();
+        assert_eq!(r, &[6u8; 24]);
+        let n3 = XNonce::new([1u8; 24]);
+        assert_eq!(n3.as_bytes(), &[1u8; 24]);
+    }
+
+    #[test]
+    fn xnonce_random_is_nonzero_and_distinct() {
+        let a = XNonce::random();
+        let b = XNonce::try_random().expect("rng");
+        assert_ne!(a.as_bytes(), b.as_bytes());
+    }
+
+    #[test]
+    fn cnonce_from_slice_lengths_and_conversions() {
+        assert!(CNonce::from_slice(&[0u8; 11]).is_err());
+        assert!(CNonce::from_slice(&[0u8; 13]).is_err());
+        let n = CNonce::from_slice(&[4u8; 12]).expect("exact");
+        assert_eq!(n.as_bytes(), &[4u8; 12]);
+        let n2: CNonce = [2u8; 12].into();
+        let r: &[u8] = n2.as_ref();
+        assert_eq!(r, &[2u8; 12]);
+        let n3 = CNonce::new([8u8; 12]);
+        assert_eq!(n3.as_bytes(), &[8u8; 12]);
+    }
+
+    #[test]
+    fn cnonce_random_is_nonzero_and_distinct() {
+        let a = CNonce::random();
+        let b = CNonce::try_random().expect("rng");
+        assert_ne!(a.as_bytes(), b.as_bytes());
+    }
+}

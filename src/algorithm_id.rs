@@ -583,3 +583,102 @@ mod tests {
         assert!(s.contains("0x0501"));
     }
 }
+
+#[cfg(test)]
+mod coverage_tests {
+    use crate::algorithm_id::{AlgorithmId, ALL_ALGORITHM_IDS};
+
+    #[test]
+    fn exhaustive_every_classifier_total_over_all_ids() {
+        assert!(ALL_ALGORITHM_IDS.len() >= 40, "registry should be broad");
+        let mut names = std::collections::HashSet::new();
+        for &alg in ALL_ALGORITHM_IDS {
+            // every classifier must be total — no panics, no empty output
+            let be = alg.to_bytes();
+            let le = alg.to_bytes_le();
+            assert_eq!(be[0], le[1]);
+            assert_eq!(be[1], le[0]);
+            assert_eq!(u16::from_be_bytes(be), alg as u16);
+            let fam = alg.family();
+            let var = alg.variant();
+            assert_eq!(((fam as u16) << 8) | var as u16, alg as u16);
+            assert!(!alg.name().is_empty());
+            assert!(names.insert(alg.name()), "duplicate name: {}", alg.name());
+            assert!(!alg.primitive().is_empty());
+            assert!(!alg.implementation_provenance().is_empty());
+            // boolean classifiers: just exercise totality and consistency
+            let _ = alg.is_custom();
+            let pq = alg.is_pq_hybrid();
+            let digest = alg.has_digest_binding();
+            assert_eq!(alg.is_hybrid(), pq || digest);
+        }
+    }
+
+    #[test]
+    fn known_primitive_classifications() {
+        use crate::algorithm_id::AlgorithmId as A;
+        assert_eq!(A::XChaCha20Poly1305.primitive(), "aead");
+        assert_eq!(A::ChaCha40.primitive(), "stream-cipher");
+        assert_eq!(A::Argon2id.primitive(), "kdf");
+        assert_eq!(A::Blake3.primitive(), "hash");
+        assert_eq!(A::Shake256.primitive(), "xof");
+        assert_eq!(A::Ed25519.primitive(), "signature");
+        assert_eq!(A::NtruPrime.primitive(), "kem");
+        assert_eq!(A::X25519.primitive(), "key-agreement");
+        assert_eq!(A::CPaceDecaf448Shake256.primitive(), "key-agreement");
+        assert_eq!(A::ChaCha20Drbg.primitive(), "drbg");
+        assert_eq!(A::Poly1305.primitive(), "mac");
+        assert_eq!(A::SeedBlobV2.primitive(), "other");
+    }
+
+    #[test]
+    fn custom_and_hybrid_flags() {
+        use crate::algorithm_id::AlgorithmId as A;
+        assert!(A::ChaCha40.is_custom());
+        assert!(A::NtruPrime.is_custom());
+        assert!(!A::XChaCha20Poly1305.is_custom());
+        assert!(A::Ed25519Falcon1024.is_pq_hybrid());
+        assert!(A::X25519NtruPrimeHqc128.is_hybrid());
+        assert!(!A::Ed25519.is_hybrid());
+    }
+
+    #[test]
+    fn provenance_strings_nonempty_and_distinct_per_family() {
+        use crate::algorithm_id::AlgorithmId as A;
+        // spot-check provenance is meaningful, not a stub
+        assert_ne!(
+            A::X25519.implementation_provenance(),
+            A::NtruPrime.implementation_provenance()
+        );
+    }
+
+    #[test]
+    fn downgrade_policy_acceptance_semantics() {
+        use crate::algorithm_id::{AlgorithmId as A, DowngradePolicy};
+        assert!(DowngradePolicy::AllowAny.accepts(A::ChaCha40));
+        let min_kem = DowngradePolicy::Minimum(A::X25519NtruPrime);
+        assert!(
+            min_kem.accepts(A::X25519NtruPrimeHqc128),
+            "stronger same-family KEM accepted"
+        );
+        assert!(min_kem.accepts(A::X25519NtruPrime), "exact floor accepted");
+        assert!(!min_kem.accepts(A::X25519), "weaker same-domain rejected");
+        assert!(
+            !min_kem.accepts(A::Ed25519),
+            "different domain rejected even if strong"
+        );
+        let min_sig = DowngradePolicy::Minimum(A::Ed25519Falcon512);
+        assert!(min_sig.accepts(A::Ed448Falcon1024));
+        assert!(!min_sig.accepts(A::Ed25519));
+        let exact = DowngradePolicy::Exact(A::NtruPrime);
+        assert!(exact.accepts(A::NtruPrime));
+        assert!(!exact.accepts(A::X25519NtruPrime));
+    }
+
+    #[test]
+    fn display_includes_name_and_hex_id() {
+        let s = crate::algorithm_id::AlgorithmId::NtruPrime.to_string();
+        assert!(s.contains("NTRU Prime"), "{s}");
+        assert!(s.contains("0x"), "{s}");
+    }
+}

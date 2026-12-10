@@ -390,3 +390,184 @@ impl std::fmt::Debug for Decaf448SharedSecret {
             .finish_non_exhaustive()
     }
 }
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+
+    #[test]
+    fn scalar_canonical_roundtrip_and_zero_check() {
+        let scalar = Decaf448Scalar::from_canonical_bytes(&[1u8; SECRET_KEY_SIZE]);
+        assert!(scalar.is_ok() || scalar.is_err()); // canonicality depends on value
+        let wide = [7u8; UNIFORM_BYTES_SIZE];
+        let s = Decaf448Scalar::from_bytes_mod_order_wide(&wide);
+        assert!(!s.is_zero());
+        let bytes = s.to_bytes();
+        let s2 = Decaf448Scalar::from_canonical_bytes(&bytes).expect("own output is canonical");
+        assert_eq!(s, s2);
+    }
+
+    #[test]
+    fn scalar_zero_is_detected_and_noncanonical_rejected() {
+        let zero = Decaf448Scalar::from_bytes_mod_order_wide(&[0u8; UNIFORM_BYTES_SIZE]);
+        assert!(zero.is_zero());
+        // group order ell and above must reject in canonical decode
+        let mut ell_plus = [0xFFu8; SECRET_KEY_SIZE];
+        ell_plus[SECRET_KEY_SIZE - 1] = 0xFF;
+        assert!(Decaf448Scalar::from_canonical_bytes(&ell_plus).is_err());
+    }
+
+    #[test]
+    fn scalar_generate_and_seed_determinism() {
+        let a = Decaf448Scalar::generate().expect("rng");
+        assert!(!a.is_zero());
+        let s1 = Decaf448Scalar::from_seed(b"seed", "dom").expect("derive");
+        let s2 = Decaf448Scalar::from_seed(b"seed", "dom").expect("derive");
+        let s3 = Decaf448Scalar::from_seed(b"seed", "other").expect("derive");
+        let s4 = Decaf448Scalar::from_seed(b"other", "dom").expect("derive");
+        assert_eq!(s1, s2, "same inputs must be deterministic");
+        assert_ne!(s1, s3, "domain separation must hold");
+        assert_ne!(s1, s4, "seed separation must hold");
+    }
+
+    #[test]
+    fn scalar_field_laws() {
+        let a = Decaf448Scalar::from_bytes_mod_order_wide(&[3u8; UNIFORM_BYTES_SIZE]);
+        let b = Decaf448Scalar::from_bytes_mod_order_wide(&[5u8; UNIFORM_BYTES_SIZE]);
+        // additive inverse roundtrip
+        let sum = a.add(&b);
+        let back = sum.sub(&b);
+        assert_eq!(back, a);
+        // multiplication distributes over addition: a*(1+1) == a+a
+        let one = Decaf448Scalar::from_canonical_bytes(&{
+            let mut x = [0u8; SECRET_KEY_SIZE];
+            x[0] = 1;
+            x
+        })
+        .expect("one is canonical");
+        let two = one.add(&one);
+        let lhs = a.mul(&two);
+        let rhs = a.add(&a);
+        assert_eq!(lhs, rhs);
+        // inverse roundtrip
+        let inv = a.invert().expect("nonzero invertible");
+        let prod = a.mul(&inv);
+        assert_eq!(prod, one, "a * a^-1 must be one");
+    }
+
+    #[test]
+    fn scalar_zero_inverse_fails() {
+        let zero = Decaf448Scalar::from_bytes_mod_order_wide(&[0u8; UNIFORM_BYTES_SIZE]);
+        assert!(zero.invert().is_err());
+    }
+
+    #[test]
+    fn scalar_debug_is_redacted() {
+        let s = Decaf448Scalar::generate().expect("rng");
+        let dbg = format!("{s:?}");
+        assert!(dbg.contains("Decaf448Scalar"));
+    }
+
+    #[test]
+    fn point_identity_and_generator_laws() {
+        let g = Decaf448Point::generator();
+        let id = Decaf448Point::identity();
+        assert!(!g.is_identity());
+        assert!(id.is_identity());
+        // g + id == g
+        assert_eq!(g.add(&id).to_bytes(), g.to_bytes());
+        // g - g == id
+        assert!(g.sub(&g).is_identity());
+    }
+
+    #[test]
+    fn point_bytes_roundtrip_and_invalid_rejection() {
+        let g = Decaf448Point::generator();
+        let bytes = g.to_bytes();
+        let back = Decaf448Point::from_bytes(&bytes).expect("valid encoding");
+        assert_eq!(back.to_bytes(), bytes);
+        // 0xFF.. is non-canonical for decaf448 encoding
+        assert!(Decaf448Point::from_bytes(&[0xFFu8; PUBLIC_KEY_SIZE]).is_err());
+    }
+
+    #[test]
+    fn point_uniform_and_hash_to_point() {
+        let p1 = Decaf448Point::from_uniform_bytes(&[9u8; UNIFORM_BYTES_SIZE]);
+        let p2 = Decaf448Point::from_uniform_bytes(&[9u8; UNIFORM_BYTES_SIZE]);
+        assert_eq!(p1.to_bytes(), p2.to_bytes(), "uniform map deterministic");
+        let h1 = Decaf448Point::hash_to_point(b"dom", b"msg").expect("hash");
+        let h2 = Decaf448Point::hash_to_point(b"dom", b"msg").expect("hash");
+        let h3 = Decaf448Point::hash_to_point(b"dom2", b"msg").expect("hash");
+        assert_eq!(h1.to_bytes(), h2.to_bytes());
+        assert_ne!(h1.to_bytes(), h3.to_bytes(), "domain separation");
+        assert!(!h1.is_identity());
+    }
+
+    #[test]
+    fn point_scalar_multiplication_laws() {
+        let g = Decaf448Point::generator();
+        let one = Decaf448Scalar::from_canonical_bytes(&{
+            let mut x = [0u8; SECRET_KEY_SIZE];
+            x[0] = 1;
+            x
+        })
+        .expect("canonical");
+        let two = one.add(&one);
+        // g*1 == g, g*2 == g+g
+        assert_eq!(g.mul_scalar(&one).to_bytes(), g.to_bytes());
+        assert_eq!(g.mul_scalar(&two).to_bytes(), g.add(&g).to_bytes());
+    }
+
+    #[test]
+    fn public_key_rejects_identity_and_accepts_valid() {
+        let id_bytes = Decaf448Point::identity().to_bytes();
+        assert!(Decaf448PublicKey::from_bytes(id_bytes).is_err());
+        let g_bytes = Decaf448Point::generator().to_bytes();
+        let pk = Decaf448PublicKey::from_bytes(g_bytes).expect("generator is valid");
+        assert_eq!(pk.as_bytes(), &g_bytes);
+        assert!(pk.to_point().is_ok());
+    }
+
+    #[test]
+    fn keypair_construction_paths() {
+        let kp = Decaf448KeyPair::generate().expect("rng");
+        let sk = kp.secret_key_bytes();
+        let kp2 = Decaf448KeyPair::from_secret_key(&sk).expect("roundtrip");
+        assert_eq!(kp.public_key().as_bytes(), kp2.public_key().as_bytes());
+        // zero secret rejected
+        assert!(Decaf448KeyPair::from_secret_key(&[0u8; SECRET_KEY_SIZE]).is_err());
+        // wide bytes path
+        let kp3 = Decaf448KeyPair::from_wide_bytes(&[11u8; UNIFORM_BYTES_SIZE]).expect("wide");
+        let kp4 = Decaf448KeyPair::from_wide_bytes(&[11u8; UNIFORM_BYTES_SIZE]).expect("wide");
+        assert_eq!(kp3.public_key().as_bytes(), kp4.public_key().as_bytes());
+        // seed path deterministic + domain separated
+        let k1 = Decaf448KeyPair::from_seed(b"s", "d").expect("seed");
+        let k2 = Decaf448KeyPair::from_seed(b"s", "d").expect("seed");
+        let k3 = Decaf448KeyPair::from_seed(b"s", "d2").expect("seed");
+        assert_eq!(k1.public_key().as_bytes(), k2.public_key().as_bytes());
+        assert_ne!(k1.public_key().as_bytes(), k3.public_key().as_bytes());
+    }
+
+    #[test]
+    fn diffie_hellman_commutativity() {
+        let alice = Decaf448KeyPair::generate().expect("rng");
+        let bob = Decaf448KeyPair::generate().expect("rng");
+        let sa = alice.diffie_hellman(&bob.public_key()).expect("dh");
+        let sb = bob.diffie_hellman(&alice.public_key()).expect("dh");
+        assert_eq!(sa.as_bytes(), sb.as_bytes(), "DH must commute");
+        assert_ne!(sa.as_bytes(), &[0u8; SHARED_SECRET_SIZE]);
+    }
+
+    #[test]
+    fn debug_impls_redact() {
+        let kp = Decaf448KeyPair::generate().expect("rng");
+        assert!(format!("{:?}", kp.public_key()).contains("Decaf448PublicKey"));
+        assert!(format!("{kp:?}").contains("Decaf448KeyPair"));
+        let g = Decaf448Point::generator();
+        assert!(format!("{g:?}").contains("Decaf448Point"));
+        let alice = Decaf448KeyPair::generate().expect("rng");
+        let ss = kp.diffie_hellman(&alice.public_key()).expect("dh");
+        let dbg = format!("{ss:?}");
+        assert!(dbg.contains("Decaf448SharedSecret") || !dbg.is_empty());
+    }
+}

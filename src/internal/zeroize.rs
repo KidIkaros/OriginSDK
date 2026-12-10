@@ -106,3 +106,59 @@ impl Zeroize for String {
 // NOTE: a `Zeroizing<T>` wrapper (parity with the `zeroize` crate) used to
 // live here. It was removed — nothing in the crate constructed it, and the
 // 30-line type can be re-added if a real need appears.
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::Zeroize;
+
+    #[test]
+    fn zeroize_u8_arrays() {
+        let mut a = [0xAAu8; 16];
+        a.zeroize();
+        assert!(a.iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn zeroize_integer_arrays() {
+        let mut a = [-1i64; 8];
+        a.zeroize();
+        assert!(a.iter().all(|&v| v == 0));
+        let mut b = [-1i8; 8];
+        b.zeroize();
+        assert!(b.iter().all(|&v| v == 0));
+        let mut c = [u32::MAX; 8];
+        c.zeroize();
+        assert!(c.iter().all(|&v| v == 0));
+    }
+
+    #[test]
+    fn zeroize_char_containers() {
+        let mut s: Vec<char> = "secret".chars().collect();
+        s.zeroize();
+        assert!(s.iter().all(|&c| c == '\0'));
+        let mut arr: [char; 4] = ['x'; 4];
+        {
+            let sl: &mut [char] = &mut arr;
+            sl.zeroize();
+        }
+        assert!(arr.iter().all(|&c| c == '\0'));
+    }
+
+    #[test]
+    fn zeroize_string() {
+        let mut s = String::from("hunter2");
+        s.zeroize();
+        assert!(s.as_bytes().iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn zeroize_byte_vecs_and_slices() {
+        let mut v = vec![0xFFu8; 32];
+        v.zeroize();
+        assert!(v.iter().all(|&b| b == 0));
+        let mut arr = [0xFFu8; 32];
+        let sl: &mut [u8] = &mut arr;
+        sl.zeroize();
+        assert!(arr.iter().all(|&b| b == 0));
+    }
+}

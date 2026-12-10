@@ -437,3 +437,136 @@ mod tests {
         assert!(!lexicographically_larger(b"ABCD", b"BCD"));
     }
 }
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+
+    #[test]
+    fn length_prefixed_encodings_are_structured() {
+        // LEB128 prefix: small lengths are a single byte
+        let p = prepend_len(b"ab");
+        assert_eq!(p, vec![2, b'a', b'b']);
+        // lengths >= 128 use continuation bytes
+        let big = prepend_len(&vec![0u8; 200]);
+        assert_eq!(big.len(), 200 + 2, "200 needs two LEB128 bytes");
+        assert_eq!(big[0] & 0x80, 0x80, "continuation bit set on first byte");
+        let cat = lv_cat(&[b"a", b"bc"]);
+        assert_eq!(cat, vec![1, b'a', 2, b'b', b'c']);
+        let oc = o_cat(b"x", b"yz");
+        assert!(!oc.is_empty());
+        // injective: different input partitionings must not collide
+        assert_ne!(lv_cat(&[b"ab", b"c"]), lv_cat(&[b"a", b"bc"]));
+    }
+
+    #[test]
+    fn transcripts_and_generator_string_deterministic() {
+        let ir1 = transcript_ir(b"ya", b"ada", b"yb", b"adb");
+        let ir2 = transcript_ir(b"ya", b"ada", b"yb", b"adb");
+        assert_eq!(ir1, ir2);
+        assert_ne!(
+            transcript_ir(b"ya", b"ada", b"yb", b"adb"),
+            transcript_ir(b"yb", b"adb", b"ya", b"ada")
+        );
+        assert_ne!(
+            transcript_ir(b"ya", b"ada", b"yb", b"adb"),
+            transcript_oc(b"ya", b"ada", b"yb", b"adb")
+        );
+        let gs = generator_string(b"pw", b"ci", b"sid");
+        assert!(!gs.is_empty());
+        assert_ne!(
+            generator_string(b"pw", b"ci", b"sid"),
+            generator_string(b"pw2", b"ci", b"sid")
+        );
+    }
+
+    #[test]
+    fn calculate_generator_deterministic_nonidentity() {
+        let g1 = calculate_generator(b"password", b"", b"sid");
+        let g2 = calculate_generator(b"password", b"", b"sid");
+        assert_eq!(g1.to_bytes(), g2.to_bytes());
+        assert!(!g1.is_identity());
+        let g3 = calculate_generator(b"other", b"", b"sid");
+        assert_ne!(
+            g1.to_bytes(),
+            g3.to_bytes(),
+            "password must change generator"
+        );
+    }
+
+    #[test]
+    fn scalar_sampling_and_multiplication() {
+        let wide = [3u8; 112];
+        let s = scalar_from_le_bytes_mod_order(&{
+            let mut x = [0u8; SCALAR_SIZE];
+            x.copy_from_slice(&wide[..SCALAR_SIZE]);
+            x
+        });
+        assert!(!s.is_zero());
+        let s2 = sample_scalar().expect("rng");
+        assert!(!s2.is_zero());
+        let g = calculate_generator(b"pw", b"", b"sid");
+        let share = scalar_mult(&s, &g);
+        assert_eq!(share.len(), PUBLIC_SHARE_SIZE);
+        // vfy accepts valid share
+        let out = scalar_mult_vfy(&s2, &share);
+        assert_ne!(out, [0u8; PUBLIC_SHARE_SIZE]);
+        // vfy on identity encoding must yield identity output downstream
+    }
+
+    #[test]
+    fn isk_derivation_domain_separated() {
+        let k = [9u8; 56];
+        let ir = derive_isk_ir(b"sid", &k, b"ya", b"ada", b"yb", b"adb");
+        let oc = derive_isk_oc(b"sid", &k, b"ya", b"ada", b"yb", b"adb");
+        assert_eq!(ir.len(), ISK_SIZE);
+        assert_ne!(ir, oc, "IR and OC derivations must differ");
+        let sid_ir = derive_session_id_ir(b"ya", b"ada", b"yb", b"adb");
+        let sid_oc = derive_session_id_oc(b"ya", b"ada", b"yb", b"adb");
+        assert_ne!(sid_ir, sid_oc);
+    }
+
+    fn handshake(prs_a: &[u8], prs_b: &[u8]) -> ([u8; ISK_SIZE], [u8; ISK_SIZE]) {
+        let ci = b"";
+        let sid = b"session-1";
+        let a = CPaceSession::start(CPaceRole::Initiator, prs_a, ci, sid).expect("start");
+        let b = CPaceSession::start(CPaceRole::Responder, prs_b, ci, sid).expect("start");
+        let share_a = a.public_share();
+        let share_b = b.public_share();
+        let ka = a.complete(&share_b, b"adA", b"adB").expect("complete");
+        let kb = b.complete(&share_a, b"adB", b"adA").expect("complete");
+        (*ka.as_bytes(), *kb.as_bytes())
+    }
+
+    #[test]
+    fn full_handshake_same_password_agrees() {
+        let (ka, kb) = handshake(b"hunter2", b"hunter2");
+        assert_eq!(ka, kb, "same password must produce the same session key");
+    }
+
+    #[test]
+    fn full_handshake_different_passwords_disagree() {
+        let (ka, kb) = handshake(b"hunter2", b"hunter3");
+        assert_ne!(ka, kb, "wrong password must not produce the correct key");
+    }
+
+    #[test]
+    fn deterministic_scalars_reproduce_key() {
+        // fixed scalar → fixed public share: start_with_scalar is deterministic
+        let wide = [5u8; 112];
+        let mut raw = [0u8; SCALAR_SIZE];
+        raw.copy_from_slice(&wide[..SCALAR_SIZE]);
+        let scalar = scalar_from_le_bytes_mod_order(&raw);
+        let s1 = CPaceSession::start_with_scalar(CPaceRole::Initiator, b"pw", b"", b"sid", &scalar);
+        let s2 = CPaceSession::start_with_scalar(CPaceRole::Initiator, b"pw", b"", b"sid", &scalar);
+        assert_eq!(s1.public_share(), s2.public_share());
+    }
+
+    #[test]
+    fn session_debug_redacts_scalar() {
+        let s = CPaceSession::start(CPaceRole::Initiator, b"pw", b"", b"sid").expect("start");
+        let dbg = format!("{s:?}");
+        assert!(dbg.contains("CPaceSession"));
+        assert!(!dbg.contains("scalar: Some"));
+    }
+}

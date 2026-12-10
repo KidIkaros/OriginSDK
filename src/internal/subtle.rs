@@ -122,3 +122,54 @@ impl_ct_eq_array!(
     27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
     51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64
 );
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::{slices_equal, Choice, ConstantTimeEq};
+
+    #[test]
+    fn choice_roundtrips_and_predicates() {
+        let t = Choice::from_bool(true);
+        let f = Choice::from_bool(false);
+        assert!(t.is_true() && !t.is_false());
+        assert!(f.is_false() && !f.is_true());
+        assert_eq!(bool::from(t), true);
+        assert_eq!(bool::from(f), false);
+        assert_eq!(u8::from(t), 1);
+        assert_eq!(u8::from(f), 0);
+    }
+
+    #[test]
+    fn choice_bitops() {
+        let t = Choice(1);
+        let f = Choice(0);
+        assert!((t | f).is_true());
+        assert!((f | f).is_false());
+        assert!((t & f).is_false());
+        assert!((t & t).is_true());
+        assert!((!t).is_false());
+        assert!((!f).is_true());
+    }
+
+    #[test]
+    fn slices_equal_all_branches() {
+        assert!(slices_equal(b"abc", b"abc").is_true());
+        assert!(slices_equal(b"abc", b"abd").is_false());
+        assert!(slices_equal(b"abc", b"ab").is_false());
+        assert!(slices_equal(b"", b"").is_true());
+        assert!(slices_equal(&[0u8; 64], &[0u8; 64]).is_true());
+        let mut x = [0u8; 64];
+        x[63] = 1;
+        assert!(slices_equal(&x, &[0u8; 64]).is_false());
+    }
+
+    #[test]
+    fn ct_eq_trait_impls() {
+        let a: &[u8] = b"hello";
+        assert!(a.ct_eq(b"hello").is_true());
+        assert!(a.ct_eq(b"hellp").is_false());
+        let v = vec![1u8, 2, 3];
+        assert!(v.ct_eq(&vec![1u8, 2, 3]).is_true());
+        assert!(v.ct_eq(&vec![1u8, 2, 4]).is_false());
+    }
+}

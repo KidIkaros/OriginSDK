@@ -319,3 +319,121 @@ mod tests {
         assert!(crypto_err.to_string().contains("truncated"));
     }
 }
+
+#[cfg(test)]
+mod coverage_tests {
+    use crate::error::CryptoError;
+
+    fn all_variants() -> Vec<CryptoError> {
+        vec![
+            CryptoError::InvalidKeyLength {
+                algorithm: "X",
+                expected: 32,
+                got: 16,
+            },
+            CryptoError::InvalidKey("k".into()),
+            CryptoError::InvalidNonceLength {
+                algorithm: "Y",
+                expected: 24,
+                got: 12,
+            },
+            CryptoError::AuthenticationFailed,
+            CryptoError::Encryption("e".into()),
+            CryptoError::Decryption("d".into()),
+            CryptoError::Kdf("kdf".into()),
+            CryptoError::Pqc("pqc".into()),
+            CryptoError::ReedSolomon("rs".into()),
+            CryptoError::InvalidParameter("p".into()),
+            CryptoError::Serialization("s".into()),
+            CryptoError::Compression("c".into()),
+            CryptoError::Io(std::io::Error::new(std::io::ErrorKind::Other, "io")),
+            CryptoError::ChecksumMismatch {
+                expected: 0xAB,
+                got: 0xCD,
+            },
+            CryptoError::InvalidNormalization {
+                codepoint: '\u{200D}',
+                reason: "test",
+            },
+            CryptoError::RejectedCodepointClass {
+                codepoint: 'a',
+                class: "ZWJ",
+            },
+            CryptoError::InsufficientEntropy {
+                got_bits: 64.0,
+                required_min: 128.0,
+            },
+            CryptoError::RecoveryPhrase("rp".into()),
+        ]
+    }
+
+    #[test]
+    fn display_every_variant_produces_nonempty_distinct_text() {
+        let texts: Vec<String> = all_variants().iter().map(|e| e.to_string()).collect();
+        for t in &texts {
+            assert!(!t.is_empty());
+        }
+        let unique: std::collections::HashSet<_> = texts.iter().collect();
+        assert_eq!(
+            unique.len(),
+            texts.len(),
+            "every variant must render distinctly"
+        );
+    }
+
+    #[test]
+    fn display_formats_structured_fields() {
+        let e = CryptoError::ChecksumMismatch {
+            expected: 0x12,
+            got: 0x34,
+        };
+        let s = e.to_string();
+        assert!(s.contains("0x00000012") && s.contains("0x00000034"), "{s}");
+        let e = CryptoError::InvalidNormalization {
+            codepoint: '\u{FE0F}',
+            reason: "nfkc differs",
+        };
+        assert!(e.to_string().contains("U+FE0F"));
+        let e = CryptoError::RejectedCodepointClass {
+            codepoint: 'x',
+            class: "CONTROL",
+        };
+        assert!(e.to_string().contains("CONTROL"));
+        let e = CryptoError::InsufficientEntropy {
+            got_bits: 96.5,
+            required_min: 128.0,
+        };
+        let s = e.to_string();
+        assert!(s.contains("96.5") && s.contains("128.0"), "{s}");
+        assert!(CryptoError::RecoveryPhrase("z".into())
+            .to_string()
+            .contains('z'));
+    }
+
+    #[test]
+    fn clone_preserves_every_variant() {
+        for e in all_variants() {
+            let c = e.clone();
+            assert_eq!(e.to_string(), c.to_string());
+        }
+    }
+
+    #[test]
+    fn source_only_for_io() {
+        use std::error::Error;
+        let io = CryptoError::Io(std::io::Error::new(std::io::ErrorKind::Other, "x"));
+        assert!(io.source().is_some());
+        for e in all_variants() {
+            if !matches!(e, CryptoError::Io(_)) {
+                assert!(e.source().is_none(), "non-Io variant leaked a source");
+            }
+        }
+    }
+
+    #[test]
+    fn from_io_error_converts() {
+        let err: CryptoError = std::io::Error::new(std::io::ErrorKind::NotFound, "gone").into();
+        assert!(matches!(err, CryptoError::Io(_)));
+        assert!(err.to_string().contains("gone"));
+    }
+}

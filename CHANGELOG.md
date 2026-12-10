@@ -2,6 +2,12 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
+## [0.16.1] — 2026-12-10
+
+### Fixed
+
+- README now documents the Atomguard Suite: the `atomguard` feature line in Quick start, a dedicated section covering what the suite is, how to enable it, the provenance-test and benchmark commands, and where the non-production warnings and graduation criteria live; module-map entry added; dependency examples bumped from the stale v0.13.0 to v0.16.x. Documentation-only patch — no code, behavior, or wire-format change.
+
 ## [0.16.0] — 2026-12-09
 
 ### Added — Atomguard Suite (experimental, feature-gated, non-production)

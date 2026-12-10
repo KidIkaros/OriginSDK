@@ -781,12 +781,12 @@
       "description": "Hybrid post-quantum cryptography SDK \u2014 see STABILITY.md for evidence tiers",
       "name": "origin-crypto-sdk",
       "type": "library",
-      "version": "0.16.0"
+      "version": "0.16.1"
     },
     "tools": [
       {
         "name": "origin-crypto-sdk cbom generator",
-        "version": "0.16.0"
+        "version": "0.16.1"
       }
     ]
   },

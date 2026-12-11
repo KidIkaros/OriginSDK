@@ -51,6 +51,15 @@ cipher = { version = "0.4", features = ["block-padding"] }
 
 # Post-quantum signatures (optional)
 slh-dsa = { version = "0.2.0-rc.5", optional = true }
+# EXPERIMENTAL / Tier C — FAEST (VOLE-in-the-head) additional-signature candidate.
+# Pure Rust (ait-crypto/faest-rs, maintained by FAEST co-author S. Ramacher).
+# NOT standardized (NIST additional-signatures round 2); NO independent audit.
+# Additive alternative alongside SLH-DSA, never a replacement. opt-simd is left
+# off for portability; randomized-signer enables the hedged signing path.
+faest = { version = "0.3.0", optional = true, default-features = false, features = ["std", "zeroize", "randomized-signer"] }
+# rand_core 0.10 line used by faest/signature 3; aliased so it coexists with the
+# rand 0.8 (rand_core 0.6) line the rest of the SDK uses. Only pulled by `faest`.
+rand_core_010 = { package = "rand_core", version = "0.10", optional = true, default-features = false }
 ml-kem = { version = "=0.3.2", optional = true, features = ["zeroize", "getrandom"] }  # pinned: FIPS 203 KEM, masked NTT (RustCrypto), validated in Signet
 hqc-kem = { version = "=0.1.0-rc.0", optional = true, default-features = false, features = ["kgen", "ecap", "dcap"] }  # pinned: FIPS 207 code-based KEM (HQC-128), non-lattice PQ diversity
 
@@ -99,6 +108,7 @@ default = ["parallel"]
 parallel = ["dep:rayon"]
 pqc-simd = []    # Placeholder: SIMD acceleration for NTRU Prime
 slh-dsa = ["dep:slh-dsa"]    # FIPS 205 hash-based signatures (SPHINCS+)
+faest = ["dep:faest", "dep:rand_core_010"]    # EXPERIMENTAL Tier C: FAEST VOLE-in-the-head (unstandardized, unaudited)
 ml-kem = ["dep:ml-kem"]      # FIPS 203 lattice KEM (Kyber) — hybrid-KEM counterpart to ntru_prime
 hqc = ["dep:hqc-kem"]        # FIPS 207 code-based KEM (HQC-128) — non-lattice PQ diversity
 test-utils = []    # Deterministic seeds, keys, and proptest strategies for downstream tests
@@ -143,6 +153,11 @@ required-features = ["atomguard"]
 name = "crypto_benchmarks"
 harness = false
 required-features = ["slh-dsa", "test-utils"]
+
+[[bench]]
+name = "faest_benchmarks"
+harness = false
+required-features = ["faest", "slh-dsa", "test-utils"]
 
 
 # Test-build performance: the RustCrypto primitives (slh-dsa, sha3)

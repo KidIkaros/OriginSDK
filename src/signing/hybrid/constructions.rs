@@ -20,6 +20,13 @@ use crate::error::{CryptoError, Result};
 use crate::pqc::ed448::{
     Signature as Ed448Signature, SigningKey as Ed448SigningKey, VerifyingKey as Ed448VerifyingKey,
 };
+#[cfg(feature = "faest")]
+use crate::pqc::faest::{
+    sign_128f as faest128f_sign, sign_128f_randomized as faest128f_sign_randomized,
+    sign_128s as faest128s_sign, sign_128s_randomized as faest128s_sign_randomized,
+    sizes as faest_sizes, verify_128f as faest128f_verify, verify_128s as faest128s_verify,
+    Faest128fPrivateKey, Faest128fPublicKey, Faest128sPrivateKey, Faest128sPublicKey,
+};
 use crate::pqc::falcon1024::{
     sign as falcon_sign, verify as falcon_verify, FalconPrivateKey, FalconPublicKey,
     FalconSignature,
@@ -34,7 +41,7 @@ use crate::pqc::slhdsa::{
     sizes as slhdsa_sizes, verify as slhdsa128f_verify, verify_128s, SlhDsa128sPrivateKey,
     SlhDsa128sPublicKey, SlhDsaPrivateKey, SlhDsaPublicKey,
 };
-#[cfg(feature = "slh-dsa")]
+#[cfg(any(feature = "slh-dsa", feature = "faest"))]
 use rand::{CryptoRng, RngCore};
 
 use crate::primitives::{blake3, sha3_256};
@@ -81,6 +88,16 @@ fn slhdsa128s_check(pk: &SlhDsa128sPublicKey, msg: &[u8], sig: &[u8]) -> Result<
 #[cfg(feature = "slh-dsa")]
 fn slhdsa128f_check(pk: &SlhDsaPublicKey, msg: &[u8], sig: &[u8]) -> Result<()> {
     slhdsa128f_verify(msg, sig, pk).map_err(|_| CryptoError::AuthenticationFailed)
+}
+
+#[cfg(feature = "faest")]
+fn faest128s_check(pk: &Faest128sPublicKey, msg: &[u8], sig: &[u8]) -> Result<()> {
+    faest128s_verify(msg, sig, pk).map_err(|_| CryptoError::AuthenticationFailed)
+}
+
+#[cfg(feature = "faest")]
+fn faest128f_check(pk: &Faest128fPublicKey, msg: &[u8], sig: &[u8]) -> Result<()> {
+    faest128f_verify(msg, sig, pk).map_err(|_| CryptoError::AuthenticationFailed)
 }
 
 // ============================================================================
@@ -718,6 +735,270 @@ impl Ed448SlhDsa128f {
         Ok(Self {
             ed448_sig,
             slh_dsa_sig: bytes[114..].to_vec(),
+        })
+    }
+}
+
+/// Ed448 + FAEST-128s hybrid signature (both must verify).
+///
+/// The experimental **Tier C** sibling of the zero-lattice `Ed448SlhDsa128s`:
+/// classical Ed448 margin (~223-bit) plus a VOLE-in-the-head post-quantum
+/// leg. FAEST is a NIST additional-signatures round-2 candidate — NOT
+/// standardized, resting on a newer assumption surface than hash-based
+/// SLH-DSA, and this integration has no independent audit. It is an additive
+/// option alongside the SLH-DSA hybrid, never a replacement for the
+/// conservative/archival slot: it trades evidence tier for much smaller
+/// signatures (4,506 vs 7,856 bytes) and faster signing.
+///
+/// Signing is offered in two modes, mirroring the `pqc::faest` posture:
+/// deterministic (bit-reproducible artifacts) and hedged rho-randomization
+/// (fault/side-channel defense — the recommended production default).
+#[cfg(feature = "faest")]
+#[derive(Clone, Debug)]
+pub struct Ed448Faest128s {
+    /// The Ed448 signature (114 bytes).
+    pub ed448_sig: Ed448Signature,
+    /// The FAEST-128s signature (4,506 bytes).
+    pub faest_sig: Vec<u8>,
+}
+
+#[cfg(feature = "faest")]
+impl Ed448Faest128s {
+    /// Fixed serialized size: Ed448 signature (114) ‖ FAEST-128s signature (4,506).
+    pub const BYTE_SIZE: usize = 114 + faest_sizes::SIGNATURE_128S;
+
+    /// Sign deterministically with both Ed448 and FAEST-128s keys.
+    ///
+    /// # Panics
+    /// Panics if FAEST signing fails (e.g. malformed private key).
+    /// Use [`Ed448Faest128s::try_sign`] for a fallible variant.
+    pub fn sign(
+        ed448_sk: &Ed448SigningKey,
+        faest_sk: &Faest128sPrivateKey,
+        message: &[u8],
+    ) -> Self {
+        Self::try_sign(ed448_sk, faest_sk, message).expect("FAEST signing failed")
+    }
+
+    /// Sign deterministically with both keys, returning an error on failure.
+    pub fn try_sign(
+        ed448_sk: &Ed448SigningKey,
+        faest_sk: &Faest128sPrivateKey,
+        message: &[u8],
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-faest-128s-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            faest_sig: faest128s_sign(message, faest_sk)?,
+        })
+    }
+
+    /// Sign with hedged rho randomization on the FAEST leg.
+    ///
+    /// # Panics
+    /// Panics if FAEST signing fails. Use [`Ed448Faest128s::try_sign_hedged`]
+    /// for a fallible variant.
+    pub fn sign_hedged<R: RngCore + CryptoRng>(
+        ed448_sk: &Ed448SigningKey,
+        faest_sk: &Faest128sPrivateKey,
+        message: &[u8],
+        rng: &mut R,
+    ) -> Self {
+        Self::try_sign_hedged(ed448_sk, faest_sk, message, rng).expect("FAEST signing failed")
+    }
+
+    /// Sign with hedged rho randomization, returning an error on failure.
+    ///
+    /// The Ed448 leg remains deterministic (RFC 8032); only the FAEST leg
+    /// randomizes. This is the recommended production signing mode per the
+    /// crate's hedged-signing posture.
+    pub fn try_sign_hedged<R: RngCore + CryptoRng>(
+        ed448_sk: &Ed448SigningKey,
+        faest_sk: &Faest128sPrivateKey,
+        message: &[u8],
+        rng: &mut R,
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-faest-128s-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            faest_sig: faest128s_sign_randomized(message, faest_sk, rng)?,
+        })
+    }
+
+    /// Verify both signatures - both MUST be valid.
+    ///
+    /// The Ed448 leg is checked first so single-leg forgeries fail fast.
+    pub fn verify(
+        ed448_pk: &Ed448VerifyingKey,
+        faest_pk: &Faest128sPublicKey,
+        message: &[u8],
+        sig: &Self,
+    ) -> Result<()> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-faest-128s-v1", message);
+        let message = __hybrid_payload.as_slice();
+        both_must_verify(
+            || ed448_check(ed448_pk, message, &sig.ed448_sig),
+            || faest128s_check(faest_pk, message, &sig.faest_sig),
+        )
+    }
+
+    /// Serialize as `ed448_sig (114) ‖ faest_sig (4,506)` — fixed-size,
+    /// length-prefix-free.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(Self::BYTE_SIZE);
+        out.extend_from_slice(&self.ed448_sig.to_bytes());
+        out.extend_from_slice(&self.faest_sig);
+        out
+    }
+
+    /// Decode exactly [`Ed448Faest128s::BYTE_SIZE`] bytes; any other length
+    /// is refused.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        if bytes.len() != Self::BYTE_SIZE {
+            return Err(CryptoError::InvalidKey(format!(
+                "Ed448+FAEST-128s hybrid signature must be {} bytes, got {}",
+                Self::BYTE_SIZE,
+                bytes.len()
+            )));
+        }
+        let mut ed_bytes = [0u8; 114];
+        ed_bytes.copy_from_slice(&bytes[..114]);
+        let ed448_sig = Ed448Signature::from_bytes(&ed_bytes)
+            .map_err(|e| CryptoError::InvalidKey(format!("invalid Ed448 component: {e}")))?;
+        Ok(Self {
+            ed448_sig,
+            faest_sig: bytes[114..].to_vec(),
+        })
+    }
+}
+
+/// Ed448 + FAEST-128f hybrid signature (both must verify).
+///
+/// The fast-signing sibling of `Ed448Faest128s`: identical security contract
+/// and identical NIST category-1 security level — the f/s distinction is a
+/// performance tradeoff, not a security one. Same experimental **Tier C**
+/// caveat as the 128s variant: FAEST is NOT standardized, rests on a newer
+/// assumption surface than hash-based SLH-DSA, and has no independent audit;
+/// an additive option alongside `Ed448SlhDsa128f`, never a replacement.
+/// Signatures are 5,924 bytes (vs 4,506 for 128s).
+#[cfg(feature = "faest")]
+#[derive(Clone, Debug)]
+pub struct Ed448Faest128f {
+    /// The Ed448 signature (114 bytes).
+    pub ed448_sig: Ed448Signature,
+    /// The FAEST-128f signature (5,924 bytes).
+    pub faest_sig: Vec<u8>,
+}
+
+#[cfg(feature = "faest")]
+impl Ed448Faest128f {
+    /// Fixed serialized size: Ed448 signature (114) ‖ FAEST-128f signature (5,924).
+    pub const BYTE_SIZE: usize = 114 + faest_sizes::SIGNATURE_128F;
+
+    /// Sign deterministically with both Ed448 and FAEST-128f keys.
+    ///
+    /// # Panics
+    /// Panics if FAEST signing fails (e.g. malformed private key).
+    /// Use [`Ed448Faest128f::try_sign`] for a fallible variant.
+    pub fn sign(
+        ed448_sk: &Ed448SigningKey,
+        faest_sk: &Faest128fPrivateKey,
+        message: &[u8],
+    ) -> Self {
+        Self::try_sign(ed448_sk, faest_sk, message).expect("FAEST signing failed")
+    }
+
+    /// Sign deterministically with both keys, returning an error on failure.
+    pub fn try_sign(
+        ed448_sk: &Ed448SigningKey,
+        faest_sk: &Faest128fPrivateKey,
+        message: &[u8],
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-faest-128f-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            faest_sig: faest128f_sign(message, faest_sk)?,
+        })
+    }
+
+    /// Sign with hedged rho randomization on the FAEST leg.
+    ///
+    /// # Panics
+    /// Panics if FAEST signing fails. Use [`Ed448Faest128f::try_sign_hedged`]
+    /// for a fallible variant.
+    pub fn sign_hedged<R: RngCore + CryptoRng>(
+        ed448_sk: &Ed448SigningKey,
+        faest_sk: &Faest128fPrivateKey,
+        message: &[u8],
+        rng: &mut R,
+    ) -> Self {
+        Self::try_sign_hedged(ed448_sk, faest_sk, message, rng).expect("FAEST signing failed")
+    }
+
+    /// Sign with hedged rho randomization, returning an error on failure.
+    ///
+    /// The Ed448 leg remains deterministic (RFC 8032); only the FAEST leg
+    /// randomizes. Recommended production signing mode.
+    pub fn try_sign_hedged<R: RngCore + CryptoRng>(
+        ed448_sk: &Ed448SigningKey,
+        faest_sk: &Faest128fPrivateKey,
+        message: &[u8],
+        rng: &mut R,
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-faest-128f-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            faest_sig: faest128f_sign_randomized(message, faest_sk, rng)?,
+        })
+    }
+
+    /// Verify both signatures - both MUST be valid.
+    ///
+    /// The Ed448 leg is checked first so single-leg forgeries fail fast.
+    pub fn verify(
+        ed448_pk: &Ed448VerifyingKey,
+        faest_pk: &Faest128fPublicKey,
+        message: &[u8],
+        sig: &Self,
+    ) -> Result<()> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-faest-128f-v1", message);
+        let message = __hybrid_payload.as_slice();
+        both_must_verify(
+            || ed448_check(ed448_pk, message, &sig.ed448_sig),
+            || faest128f_check(faest_pk, message, &sig.faest_sig),
+        )
+    }
+
+    /// Serialize as `ed448_sig (114) ‖ faest_sig (5,924)` — fixed-size,
+    /// length-prefix-free.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(Self::BYTE_SIZE);
+        out.extend_from_slice(&self.ed448_sig.to_bytes());
+        out.extend_from_slice(&self.faest_sig);
+        out
+    }
+
+    /// Decode exactly [`Ed448Faest128f::BYTE_SIZE`] bytes; any other length
+    /// is refused.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        if bytes.len() != Self::BYTE_SIZE {
+            return Err(CryptoError::InvalidKey(format!(
+                "Ed448+FAEST-128f hybrid signature must be {} bytes, got {}",
+                Self::BYTE_SIZE,
+                bytes.len()
+            )));
+        }
+        let mut ed_bytes = [0u8; 114];
+        ed_bytes.copy_from_slice(&bytes[..114]);
+        let ed448_sig = Ed448Signature::from_bytes(&ed_bytes)
+            .map_err(|e| CryptoError::InvalidKey(format!("invalid Ed448 component: {e}")))?;
+        Ok(Self {
+            ed448_sig,
+            faest_sig: bytes[114..].to_vec(),
         })
     }
 }

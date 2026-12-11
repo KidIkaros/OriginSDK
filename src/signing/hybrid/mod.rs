@@ -32,6 +32,8 @@
 //! - [`Ed25519Falcon1024`] — Ed25519 + Falcon-1024 (lattice)
 //! - [`Ed25519Falcon512`] — Ed25519 + Falcon-512 (lattice, smaller sigs)
 //! - [`Ed448Falcon1024`] — Ed448 + Falcon-1024
+//! - `Ed448SlhDsa128s` / `Ed448SlhDsa128f` — Ed448 + SLH-DSA (feature `slh-dsa`), zero-lattice
+//! - `Ed448Faest128s` / `Ed448Faest128f` — Ed448 + FAEST (feature `faest`), experimental Tier C
 //!
 //! ### KDF constructions (derived from master seed)
 //! - [`Ed25519ChaCha20Blake3Sha3_256`] — Ed25519 + keyed-BLAKE3 + HMAC-SHA3-256
@@ -47,7 +49,8 @@
 //!
 //! ## Module layout
 //!
-//! - `constructions` — the ten public construction types; struct fields name
+//! - `constructions` — the public construction types (ten unconditional, plus
+//!   feature-gated SLH-DSA and FAEST hybrids); struct fields name
 //!   the component algorithms, impls delegate to `combinators`
 //! - `combinators` — hash/XOF helpers plus the shared verification
 //!   combinators (`both_must_verify`, `verify_sig_and_digest`) that encode
@@ -129,6 +132,8 @@ pub use constructions::{
     Ed25519Blake3, Ed25519ChaCha20Blake3Sha3_256, Ed25519Falcon1024, Ed25519Falcon512,
     Ed25519Shake256, Ed25519Skein512, Ed448Falcon1024, Ed448Sha3_256, Ed448Shake256, Ed448Skein512,
 };
+#[cfg(feature = "faest")]
+pub use constructions::{Ed448Faest128f, Ed448Faest128s};
 #[cfg(feature = "slh-dsa")]
 pub use constructions::{Ed448SlhDsa128f, Ed448SlhDsa128s};
 pub use kdf::{derive_hybrid_keys, HybridSubkeys};

@@ -50,6 +50,10 @@ jobs:
         timeout-minutes: 10
       - run: cargo test --test ed448_slhdsa_hybrid --features slh-dsa
         timeout-minutes: 10
+      # FAEST (VOLE-in-the-head) is the experimental Tier C alternative leg;
+      # signing is fast (ms), so this suite costs seconds, not minutes.
+      - run: cargo test --test ed448_faest_hybrid --features faest
+        timeout-minutes: 10
       - run: cargo test --test decaf448 --features hqc
       - run: cargo test --test cpace
       - run: cargo test --test atomguard_provenance --features atomguard
@@ -386,7 +390,7 @@ jobs:
           # (e.g. API drift) which || true previously masked. Numeric
           # regression gating requires a same-machine before/after
           # comparison; see docs/BENCHMARKS.md for the recorded baseline.
-          cargo bench --features slh-dsa,pqc-simd,test-utils
+          cargo bench --features faest,slh-dsa,pqc-simd,test-utils
         timeout-minutes: 30
       - name: Upload benchmark results
         if: always()

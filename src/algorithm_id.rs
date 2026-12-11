@@ -98,6 +98,10 @@ pub enum AlgorithmId {
     Ed448SlhDsa128s = 0x0507,
     /// Ed448 + SLH-DSA-SHAKE-128f — zero-lattice hybrid, fast-signing parameter set
     Ed448SlhDsa128f = 0x0508,
+    /// Ed448 + FAEST-128s — experimental Tier C hybrid (VOLE-in-the-head leg)
+    Ed448Faest128s = 0x0509,
+    /// Ed448 + FAEST-128f — experimental Tier C hybrid, fast parameter set
+    Ed448Faest128f = 0x050A,
 
     // ── KEM (0x06xx) ───────────────────────────────────────────────────
     /// Streamlined NTRU Prime (sntrup761)
@@ -204,6 +208,8 @@ impl AlgorithmId {
             Self::Ed25519Skein512 => "Ed25519+Skein-512",
             Self::Ed448SlhDsa128s => "Ed448+SLH-DSA-128s",
             Self::Ed448SlhDsa128f => "Ed448+SLH-DSA-128f",
+            Self::Ed448Faest128s => "Ed448+FAEST-128s",
+            Self::Ed448Faest128f => "Ed448+FAEST-128f",
             Self::NtruPrime => "NTRU Prime (sntrup761)",
             Self::X25519 => "X25519",
             Self::MlKem768 => "ML-KEM-768",
@@ -254,6 +260,8 @@ impl AlgorithmId {
                 | Self::Ed448Falcon1024
                 | Self::Ed448SlhDsa128s
                 | Self::Ed448SlhDsa128f
+                | Self::Ed448Faest128s
+                | Self::Ed448Faest128f
                 | Self::X25519NtruPrime
                 | Self::X25519MlKem768
                 | Self::X25519NtruPrimeMlKem768
@@ -307,7 +315,9 @@ impl AlgorithmId {
             | Self::Ed25519Shake256
             | Self::Ed25519Skein512
             | Self::Ed448SlhDsa128s
-            | Self::Ed448SlhDsa128f => "signature",
+            | Self::Ed448SlhDsa128f
+            | Self::Ed448Faest128s
+            | Self::Ed448Faest128f => "signature",
             Self::NtruPrime
             | Self::MlKem768
             | Self::Hqc128
@@ -355,6 +365,8 @@ impl AlgorithmId {
             Self::Ed448Falcon1024 => (SecurityDomain::Signature, 450),
             Self::Ed448SlhDsa128s => (SecurityDomain::Signature, 400),
             Self::Ed448SlhDsa128f => (SecurityDomain::Signature, 400),
+            Self::Ed448Faest128s => (SecurityDomain::Signature, 400),
+            Self::Ed448Faest128f => (SecurityDomain::Signature, 400),
             // KEM / Key agreement
             Self::X25519 => (SecurityDomain::Kem, 100),
             Self::Decaf448 | Self::CPaceDecaf448Shake256 => (SecurityDomain::Kem, 150),
@@ -433,6 +445,8 @@ pub const ALL_ALGORITHM_IDS: &[AlgorithmId] = &[
     AlgorithmId::Ed25519Skein512,
     AlgorithmId::Ed448SlhDsa128s,
     AlgorithmId::Ed448SlhDsa128f,
+    AlgorithmId::Ed448Faest128s,
+    AlgorithmId::Ed448Faest128f,
     AlgorithmId::NtruPrime,
     AlgorithmId::X25519,
     AlgorithmId::MlKem768,
@@ -586,7 +600,7 @@ mod tests {
 
 #[cfg(test)]
 mod coverage_tests {
-    use crate::algorithm_id::{AlgorithmId, ALL_ALGORITHM_IDS};
+    use crate::algorithm_id::ALL_ALGORITHM_IDS;
 
     #[test]
     fn exhaustive_every_classifier_total_over_all_ids() {

@@ -32,6 +32,9 @@ pub mod ntru_prime;
 #[cfg(feature = "slh-dsa")]
 pub mod slhdsa;
 
+#[cfg(feature = "faest")]
+pub mod faest;
+
 #[cfg(feature = "ml-kem")]
 pub mod ml_kem;
 

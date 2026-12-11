@@ -2,6 +2,18 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
+## [0.17.0] — 2026-12-11
+
+### Added — FAEST-128s/f VOLE-in-the-head signatures (experimental, feature-gated, non-production)
+
+- **`faest` cargo feature (opt-in, off by default):** FAEST-128s/128f from `ait-crypto/faest` 0.3.0 (pure Rust, maintained by a FAEST co-author), a NIST *additional digital signatures* round-2 candidate — **not standardized, no independent audit of this integration**. An additive Tier C alternative alongside SLH-DSA in the conservative/archival PQ slot, never a replacement. `opt-simd` is left off for portability; `randomized-signer` enables the hedged signing path; the `rand_core` 0.10 dependency line is feature-gated so the default build is unchanged.
+- **`src/pqc/faest.rs` + `src/pqc/faest/kat.rs`:** seed keygen through the SDK-mandated `drbg::ChaCha20Rng`, deterministic signing, verification, size constants (32 B keys; 4,506 B / 5,924 B signatures), pinned known-answer vectors regenerated from that keygen, and the full negative-test suite (wrong key / wrong message / tampered signature) for both parameter sets.
+- **`Ed448Faest128s` / `Ed448Faest128f` hybrids (`signing/hybrid/constructions.rs`):** mirrors of `Ed448SlhDsa128s/f` — AND-composition (exactly one valid leg is a forgery, in either direction), H-1 cross-context replay resistance (the Ed448 leg signs the domain-separated hybrid payload), deterministic bit-reproducible and hedged signing, wire serialization with wrong-length refusal.
+- **`AlgorithmId::Ed448Faest128s` / `Ed448Faest128f` (`0x0509` / `0x050A`)** wired through the name/primitive/hybrid/security-level classifiers and the CBOM inventory (47 → 49 algorithm assets).
+- **`tests/ed448_faest_hybrid.rs`:** integration contract suite for both variants — roundtrip, determinism, sizing, tamper/wrong-key rejection, per-leg rejection, replay resistance, hedged signing, serialization roundtrip, and 128s ↔ 128f non-interoperability.
+- **`benches/faest_benchmarks.rs`:** head-to-head FAEST vs SLH-DSA keygen/sign/verify benchmark at NIST security level 1 in both parameter sets.
+- **CI:** the FAEST hybrid suite joins the test job; the benchmark job builds with `faest`.
+
 ## [0.16.1] — 2026-12-10
 
 ### Fixed

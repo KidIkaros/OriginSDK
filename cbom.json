@@ -431,6 +431,42 @@
       "type": "cryptographic-asset"
     },
     {
+      "bom-ref": "algorithm/0x0509",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "signature"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "custom composition of external primitives",
+      "name": "Ed448+FAEST-128s",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "algorithm/0x050A",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "signature"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "custom composition of external primitives",
+      "name": "Ed448+FAEST-128f",
+      "type": "cryptographic-asset"
+    },
+    {
       "bom-ref": "algorithm/0x0601",
       "cryptoProperties": {
         "algorithmProperties": {
@@ -744,49 +780,19 @@
       "description": "custom implementation (see STABILITY.md evidence tier)",
       "name": "Seed Blob v1 (legacy)",
       "type": "cryptographic-asset"
-    },
-    {
-      "bom-ref": "algorithm/atomguard-siphash-family-experimental",
-      "cryptoProperties": {
-        "algorithmProperties": {
-          "cryptoFunctions": [],
-          "executionEnvironment": "software-plain-ram",
-          "implementationPlatform": "rust",
-          "primitive": "other"
-        },
-        "assetType": "algorithm"
-      },
-      "description": "experimental feature-gated construction (atomguard feature, off by default); provenance port from the cryp prototype \u2014 NOT for production use; excluded from STABILITY.md tier matrix pending graduation criteria; covers the SipHash128/192/256 state-evolving entity, keyed-XOR secure wipe, keyed transform, and the unanalyzed four-parallel-state SipHash512",
-      "name": "Atomguard multi-key SipHash constructions (experimental)",
-      "type": "cryptographic-asset"
-    },
-    {
-      "bom-ref": "algorithm/atomguard-key-erasing-csprng-experimental",
-      "cryptoProperties": {
-        "algorithmProperties": {
-          "cryptoFunctions": [],
-          "executionEnvironment": "software-plain-ram",
-          "implementationPlatform": "rust",
-          "primitive": "drbg"
-        },
-        "assetType": "algorithm"
-      },
-      "description": "experimental feature-gated construction (atomguard feature, off by default); provenance port from the cryp prototype \u2014 NOT for production use; excluded from STABILITY.md tier matrix pending graduation criteria; HKDF-SHA3-256 x BLAKE3 hedged extraction over a ChaCha20/40 core rekeyed every 64 KiB",
-      "name": "Atomguard key-erasing CSPRNG (experimental)",
-      "type": "cryptographic-asset"
     }
   ],
   "metadata": {
     "component": {
-      "description": "Hybrid post-quantum cryptography SDK \u2014 see STABILITY.md for evidence tiers",
+      "description": "Hybrid post-quantum cryptography SDK — see STABILITY.md for evidence tiers",
       "name": "origin-crypto-sdk",
       "type": "library",
-      "version": "0.16.1"
+      "version": "0.17.0"
     },
     "tools": [
       {
         "name": "origin-crypto-sdk cbom generator",
-        "version": "0.16.1"
+        "version": "0.17.0"
       }
     ]
   },

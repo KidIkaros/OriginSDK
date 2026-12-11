@@ -18,6 +18,27 @@ let bundle = HybridSigningKeyBundle::from_seed(&[0x42u8; 32], "my-app")?;
 let sig = bundle.sign_hybrid(b"sign this");
 ```
 
+## Start here — a guided path
+
+New to the SDK? Read in this order; each step answers a different question.
+
+1. **What is it?** — this README: the hybrid-first idea, the snippet above,
+   and the [Quick start](#quick-start) below.
+2. **Why is it built this way?** — [`docs/DESIGN-CHOICES.md`](docs/DESIGN-CHOICES.md):
+   an educational walkthrough of the author's decisions (hybrid AND-composition,
+   lattice diversification, committing AEAD, deterministic nonces, domain
+   separation, constant-time posture, dependency reduction, Unicode recovery),
+   each with the threat it answers, the trade-off accepted, and where to see it.
+3. **See it run.** — [`guide/`](guide/): an interactive "research paper" in your
+   terminal that executes the SDK's own examples as reproducible experiments
+   (E1–E4) and reads the live evidence tiers and CBOM. Optional Node toolchain;
+   the SDK itself stays pure Rust. `cargo build --release --examples`, then
+   `cd guide && npm install && npm run dev`.
+4. **What is actually proven?** — [`STABILITY.md`](STABILITY.md): the evidence
+   tier (A/B/C) and validation status of every component. No claim here is a
+   security guarantee beyond its tier.
+5. **Go deep.** — the reference docs listed under [Links](#links).
+
 ## Why hybrid-first
 
 Post-quantum security estimates keep moving *downward* — and the 2026 literature now includes subexponential classical attacks across the lattice design family (asymptotic, not yet practical — see [`docs/RESEARCH-NOTE-cryptanalysis-evidence.md`](docs/RESEARCH-NOTE-cryptanalysis-evidence.md)). Betting any system on a single assumption family is the monoculture risk. Origin's answer is structural, not selective:
@@ -181,6 +202,7 @@ Full annotated map in the rendered docs. The `internal`/`primitives` layers are 
 
 ## Links
 
+- [Design choices (educational)](docs/DESIGN-CHOICES.md) · [Interactive guide](guide/) — start here to learn the SDK
 - [Documentation](https://docs.rs/origin-crypto-sdk) · [Security Notes](SECURITY.md) · [Stability Matrix](STABILITY.md) · [Changelog](CHANGELOG.md)
 - [Research Note: cryptanalysis evidence](docs/RESEARCH-NOTE-cryptanalysis-evidence.md) · [Audit package](AUDIT_PACKAGE.md) · [Duress patterns](docs/duress-pattern.md)
 - [Migration Guide](MIGRATION.md) · [Maintenance Policy](docs/MAINTENANCE_POLICY.md)

@@ -1,0 +1,17 @@
+{
+  "name": "origin-sdk-guide",
+  "version": "0.1.0",
+  "description": "In-repo interactive paper for the Origin Crypto SDK — live Rust demos, CBOM inventory, evidence tiers. Built with vercel-labs/tui. Optional Node toolchain; the SDK itself is pure Rust.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "node app.ts",
+    "test": "node test.ts"
+  },
+  "dependencies": {
+    "tui": "^0.4.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12"
+  }
+}

@@ -250,9 +250,28 @@ jobs:
         # under llvm instrumentation per the gated job's own history) and
         # timing_decapsulation (meaningless instrumented — it is a release-
         # mode measurement harness). atomguard included: the suite is part
-        # of the honest surface.
+        # of the honest surface. faest included (v0.17.0): the experimental
+        # Tier C surface and its Ed448 hybrid belong in the honest number too.
+        # --timeout is PER TEST BINARY (kill at exactly spawn+timeout): the
+        # instrumented ed448_slhdsa_hybrid binary legitimately needs ~900s on
+        # slower 4-core runners — observed killed at spawn+900 while tests
+        # were still progressing — so 1800 gives real headroom. The 45-minute
+        # job cap still bounds the whole run.
         run: |
-          cargo tarpaulin             --features slh-dsa,pqc-simd,test-utils,atomguard             --engine Llvm             --timeout 900             --out Html             --lib             --test adversarial --test atomguard_provenance --test cpace             --test ct_confirm_static --test decaf448 --test differential_tests             --test ed448_slhdsa_hybrid --test falcon_kat --test format_golden_vectors             --test fuzz_like_testing --test hybrid_golden_vectors --test hybrid_rigorous             --test hybrid_security --test integration_tests --test known_answer_vectors             --test malformed_input --test ntru_prime_kat --test proptest_crypto             --test recovery_phrase_v2 --test rng_and_cache --test structural_integration             --test timing_tests --test x25519_key_agreement
+          cargo tarpaulin \
+            --features slh-dsa,pqc-simd,test-utils,atomguard,faest \
+            --engine Llvm \
+            --timeout 1800 \
+            --out Html \
+            --lib \
+            --test adversarial --test atomguard_provenance --test cpace \
+            --test ct_confirm_static --test decaf448 --test differential_tests \
+            --test ed448_faest_hybrid --test ed448_slhdsa_hybrid --test falcon_kat \
+            --test format_golden_vectors --test fuzz_like_testing --test hybrid_golden_vectors \
+            --test hybrid_rigorous --test hybrid_security --test integration_tests \
+            --test known_answer_vectors --test malformed_input --test ntru_prime_kat \
+            --test proptest_crypto --test recovery_phrase_v2 --test rng_and_cache \
+            --test structural_integration --test timing_tests --test x25519_key_agreement
       - name: Upload full-scope coverage report
         uses: actions/upload-artifact@v4
         with:

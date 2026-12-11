@@ -71,16 +71,19 @@ Full per-component matrix: **[STABILITY.md](STABILITY.md)** · Wire formats are 
 
 ```toml
 [dependencies]
-origin-crypto-sdk = { git = "https://github.com/KidIkaros/OriginSDK.git", tag = "v0.16.0" }
+origin-crypto-sdk = { git = "https://github.com/KidIkaros/OriginSDK.git", tag = "v0.17.0" }
 
 # minimal: no parallel, no optional PQC
-# origin-crypto-sdk = { git = "https://github.com/KidIkaros/OriginSDK.git", tag = "v0.16.0", default-features = false }
+# origin-crypto-sdk = { git = "https://github.com/KidIkaros/OriginSDK.git", tag = "v0.17.0", default-features = false }
 
 # with hash-based + lattice signature alternatives
-# origin-crypto-sdk = { git = "https://github.com/KidIkaros/OriginSDK.git", tag = "v0.16.0", features = ["slh-dsa"] }
+# origin-crypto-sdk = { git = "https://github.com/KidIkaros/OriginSDK.git", tag = "v0.17.0", features = ["slh-dsa"] }
+
+# with FAEST VOLE-in-the-head signatures (experimental Tier C — non-production)
+# origin-crypto-sdk = { git = "https://github.com/KidIkaros/OriginSDK.git", tag = "v0.17.0", features = ["faest"] }
 
 # with the experimental Atomguard Suite (see below — non-production)
-# origin-crypto-sdk = { git = "https://github.com/KidIkaros/OriginSDK.git", tag = "v0.16.0", features = ["atomguard"] }
+# origin-crypto-sdk = { git = "https://github.com/KidIkaros/OriginSDK.git", tag = "v0.17.0", features = ["atomguard"] }
 ```
 
 The signed release train is published as git tags/source artifacts. As of 2026-12-04, the crates.io registry line lags behind it and does not include the 0.11–0.13 zero-lattice work.

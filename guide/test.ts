@@ -1,8 +1,16 @@
 // Headless QA for the interactive paper — createTestApp drives the real view
 // and keys with no TTY. Run: node test.ts
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import { createTestApp } from "tui"
 import { keys, view, state } from "./app.ts"
+
+// Live CBOM count — reconciles the rendered appendix against cbom.json itself
+// (app.ts reads the same file), so the check cannot go stale on increments.
+const HERE = dirname(fileURLToPath(import.meta.url))
+const cbomDoc = JSON.parse(readFileSync(resolve(HERE, "..", "cbom.json"), "utf8"))
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 let checks = 0
@@ -84,7 +92,7 @@ ok(state.section === "cbom", "digit 6 selects the CBOM appendix")
 ok(s.includes("Appendix A"), "appendix heading renders")
 ok(s.includes("CycloneDX"), "CBOM provenance line renders")
 ok(s.includes("algorithm assets"), "CBOM inventory header renders")
-ok(s.includes("49"), "CBOM reconciles the 47→49 asset count")
+ok(s.includes(String(cbomDoc.components.length)), `CBOM reconciles the live asset count (${cbomDoc.components.length})`)
 
 // 6. Section 3 limitations are honest about Tier C.
 app.press("3")

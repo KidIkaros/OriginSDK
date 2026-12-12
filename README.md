@@ -43,7 +43,7 @@ New to the SDK? Read in this order; each step answers a different question.
 
 Post-quantum security estimates keep moving *downward* — and the 2026 literature now includes subexponential classical attacks across the lattice design family (asymptotic, not yet practical — see [`docs/RESEARCH-NOTE-cryptanalysis-evidence.md`](docs/RESEARCH-NOTE-cryptanalysis-evidence.md)). Betting any system on a single assumption family is the monoculture risk. Origin's answer is structural, not selective:
 
-- **Signatures**: Ed25519 + Falcon AND-composed for operational signing — a break of either alone breaks nothing; Ed448 + SLH-DSA-128s is available for zero-lattice archival/root-of-trust positions
+- **Signatures**: Ed25519 + Falcon AND-composed for operational signing — a break of either alone breaks nothing; Ed448 + SLH-DSA (128s/f, plus the FIPS 205 category-3/5 sets 192s/f and 256s/f) is available for zero-lattice archival/root-of-trust positions
 - **KEMs**: X25519 + NTRU Prime hybrid encapsulation, with optional ML-KEM-768 or HQC-128 diversity suites
 - **Domain-separated composition**: hybrid component signatures are cryptographically non-extractable — they cannot be replayed as standalone signatures (H-1 class, test-guarded)
 - **Deterministic where it matters**: EdDSA-style deterministic Schnorr nonces eliminate the RNG-failure key-recovery attack class
@@ -52,7 +52,7 @@ Post-quantum security estimates keep moving *downward* — and the 2026 literatu
 
 | Category | Primitives | Recommended |
 |----------|-----------|-------------|
-| **Signatures** | Ed25519, Falcon-512/1024, SLH-DSA, Ed448, Ed41417 | Hybrid Ed25519 + Falcon-1024 operational; Ed448 + SLH-DSA-128s zero-lattice archival |
+| **Signatures** | Ed25519, Falcon-512/1024, SLH-DSA, Ed448, Ed41417 | Hybrid Ed25519 + Falcon-1024 operational; Ed448 + SLH-DSA (128s/f + category-3/5) zero-lattice archival |
 | **Encryption** | XChaCha20-Poly1305, ChaCha20-BLAKE3, Serpent CBC, **ChaCha40** (512-bit key) | ChaCha20-BLAKE3 (committing AEAD) |
 | **KDF** | Argon2id, HKDF-SHA3-256/512, HMAC-SHA3-256 | Argon2id for passwords, HKDF for derivation |
 | **Hashing** | BLAKE3, SHA3-256/512, SHAKE128/256, Skein-512/1024 | BLAKE3 or SHA3-256 |

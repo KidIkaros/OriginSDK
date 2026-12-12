@@ -37,9 +37,13 @@ use crate::pqc::falcon512::{
 };
 #[cfg(feature = "slh-dsa")]
 use crate::pqc::slhdsa::{
-    sign as slhdsa128f_sign, sign_128s, sign_128s_hedged, sign_hedged as slhdsa128f_sign_hedged,
-    sizes as slhdsa_sizes, verify as slhdsa128f_verify, verify_128s, SlhDsa128sPrivateKey,
-    SlhDsa128sPublicKey, SlhDsaPrivateKey, SlhDsaPublicKey,
+    sign as slhdsa128f_sign, sign_128s, sign_128s_hedged, sign_192f, sign_192f_hedged, sign_192s,
+    sign_192s_hedged, sign_256f, sign_256f_hedged, sign_256s, sign_256s_hedged,
+    sign_hedged as slhdsa128f_sign_hedged, sizes as slhdsa_sizes, verify as slhdsa128f_verify,
+    verify_128s, verify_192f, verify_192s, verify_256f, verify_256s, SlhDsa128sPrivateKey,
+    SlhDsa128sPublicKey, SlhDsa192fPrivateKey, SlhDsa192fPublicKey, SlhDsa192sPrivateKey,
+    SlhDsa192sPublicKey, SlhDsa256fPrivateKey, SlhDsa256fPublicKey, SlhDsa256sPrivateKey,
+    SlhDsa256sPublicKey, SlhDsaPrivateKey, SlhDsaPublicKey,
 };
 #[cfg(any(feature = "slh-dsa", feature = "faest"))]
 use rand::{CryptoRng, RngCore};
@@ -88,6 +92,26 @@ fn slhdsa128s_check(pk: &SlhDsa128sPublicKey, msg: &[u8], sig: &[u8]) -> Result<
 #[cfg(feature = "slh-dsa")]
 fn slhdsa128f_check(pk: &SlhDsaPublicKey, msg: &[u8], sig: &[u8]) -> Result<()> {
     slhdsa128f_verify(msg, sig, pk).map_err(|_| CryptoError::AuthenticationFailed)
+}
+
+#[cfg(feature = "slh-dsa")]
+fn slhdsa192s_check(pk: &SlhDsa192sPublicKey, msg: &[u8], sig: &[u8]) -> Result<()> {
+    verify_192s(msg, sig, pk).map_err(|_| CryptoError::AuthenticationFailed)
+}
+
+#[cfg(feature = "slh-dsa")]
+fn slhdsa192f_check(pk: &SlhDsa192fPublicKey, msg: &[u8], sig: &[u8]) -> Result<()> {
+    verify_192f(msg, sig, pk).map_err(|_| CryptoError::AuthenticationFailed)
+}
+
+#[cfg(feature = "slh-dsa")]
+fn slhdsa256s_check(pk: &SlhDsa256sPublicKey, msg: &[u8], sig: &[u8]) -> Result<()> {
+    verify_256s(msg, sig, pk).map_err(|_| CryptoError::AuthenticationFailed)
+}
+
+#[cfg(feature = "slh-dsa")]
+fn slhdsa256f_check(pk: &SlhDsa256fPublicKey, msg: &[u8], sig: &[u8]) -> Result<()> {
+    verify_256f(msg, sig, pk).map_err(|_| CryptoError::AuthenticationFailed)
 }
 
 #[cfg(feature = "faest")]
@@ -724,6 +748,521 @@ impl Ed448SlhDsa128f {
         if bytes.len() != Self::BYTE_SIZE {
             return Err(CryptoError::InvalidKey(format!(
                 "Ed448+SLH-DSA-128f hybrid signature must be {} bytes, got {}",
+                Self::BYTE_SIZE,
+                bytes.len()
+            )));
+        }
+        let mut ed_bytes = [0u8; 114];
+        ed_bytes.copy_from_slice(&bytes[..114]);
+        let ed448_sig = Ed448Signature::from_bytes(&ed_bytes)
+            .map_err(|e| CryptoError::InvalidKey(format!("invalid Ed448 component: {e}")))?;
+        Ok(Self {
+            ed448_sig,
+            slh_dsa_sig: bytes[114..].to_vec(),
+        })
+    }
+}
+
+/// Ed448 + SLH-DSA-SHAKE-192s hybrid signature (both must verify).
+///
+/// The category-3 escalation of [`Ed448SlhDsa128s`]: classical Ed448 margin
+/// (~223-bit) plus NIST category-3 hash-based post-quantum security, still
+/// with no component resting on any lattice assumption. This is the tier
+/// BSI TR-02102-1's 2035 horizon is written for — artifacts whose
+/// verification must outlive the "quantum-safe signatures only, and only
+/// alongside classical" deadline. Signatures are 16,338 bytes (114 Ed448 +
+/// 16,224 SLH-DSA-192s) and signing costs multiple seconds; intended for
+/// identity keys, notary records, and release-signing roots — never the
+/// transport path.
+///
+/// Signing is offered in two modes, mirroring the `pqc::slhdsa` posture:
+/// deterministic (bit-reproducible artifacts) and hedged `OptRand`
+/// (fault/side-channel defense — the recommended production default).
+#[cfg(feature = "slh-dsa")]
+#[derive(Clone, Debug)]
+pub struct Ed448SlhDsa192s {
+    /// The Ed448 signature (114 bytes).
+    pub ed448_sig: Ed448Signature,
+    /// The SLH-DSA-SHAKE-192s signature (16,224 bytes).
+    pub slh_dsa_sig: Vec<u8>,
+}
+
+#[cfg(feature = "slh-dsa")]
+impl Ed448SlhDsa192s {
+    /// Fixed serialized size: Ed448 signature (114) ‖ SLH-DSA-192s signature (16,224).
+    pub const BYTE_SIZE: usize = 114 + slhdsa_sizes::SIGNATURE_192S;
+
+    /// Sign deterministically with both Ed448 and SLH-DSA-192s keys.
+    ///
+    /// # Panics
+    /// Panics if SLH-DSA signing fails (e.g. malformed private key).
+    /// Use [`Ed448SlhDsa192s::try_sign`] for a fallible variant.
+    pub fn sign(ed448_sk: &Ed448SigningKey, slh_sk: &SlhDsa192sPrivateKey, message: &[u8]) -> Self {
+        Self::try_sign(ed448_sk, slh_sk, message).expect("SLH-DSA signing failed")
+    }
+
+    /// Sign deterministically with both keys, returning an error on failure.
+    pub fn try_sign(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa192sPrivateKey,
+        message: &[u8],
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-192s-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            slh_dsa_sig: sign_192s(message, slh_sk)?,
+        })
+    }
+
+    /// Sign with hedged `OptRand` randomization on the SLH-DSA leg.
+    ///
+    /// # Panics
+    /// Panics if SLH-DSA signing fails. Use [`Ed448SlhDsa192s::try_sign_hedged`]
+    /// for a fallible variant.
+    pub fn sign_hedged<R: RngCore + CryptoRng>(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa192sPrivateKey,
+        message: &[u8],
+        rng: &mut R,
+    ) -> Self {
+        Self::try_sign_hedged(ed448_sk, slh_sk, message, rng).expect("SLH-DSA signing failed")
+    }
+
+    /// Sign with hedged `OptRand` randomization, returning an error on failure.
+    ///
+    /// The Ed448 leg remains deterministic (RFC 8032); only the SLH-DSA leg
+    /// randomizes. This is the recommended production signing mode per the
+    /// crate's hedged-signing posture.
+    pub fn try_sign_hedged<R: RngCore + CryptoRng>(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa192sPrivateKey,
+        message: &[u8],
+        rng: &mut R,
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-192s-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            slh_dsa_sig: sign_192s_hedged(message, slh_sk, rng)?,
+        })
+    }
+
+    /// Verify both signatures - both MUST be valid.
+    ///
+    /// The Ed448 leg is checked first: it is orders of magnitude cheaper
+    /// than SLH-DSA verification, so single-leg forgeries fail fast.
+    pub fn verify(
+        ed448_pk: &Ed448VerifyingKey,
+        slh_pk: &SlhDsa192sPublicKey,
+        message: &[u8],
+        sig: &Self,
+    ) -> Result<()> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-192s-v1", message);
+        let message = __hybrid_payload.as_slice();
+        both_must_verify(
+            || ed448_check(ed448_pk, message, &sig.ed448_sig),
+            || slhdsa192s_check(slh_pk, message, &sig.slh_dsa_sig),
+        )
+    }
+
+    /// Serialize as `ed448_sig (114) ‖ slh_dsa_sig (16,224)` — fixed-size,
+    /// length-prefix-free.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(Self::BYTE_SIZE);
+        out.extend_from_slice(&self.ed448_sig.to_bytes());
+        out.extend_from_slice(&self.slh_dsa_sig);
+        out
+    }
+
+    /// Decode exactly [`Ed448SlhDsa192s::BYTE_SIZE`] bytes; any other length
+    /// is refused.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        if bytes.len() != Self::BYTE_SIZE {
+            return Err(CryptoError::InvalidKey(format!(
+                "Ed448+SLH-DSA-192s hybrid signature must be {} bytes, got {}",
+                Self::BYTE_SIZE,
+                bytes.len()
+            )));
+        }
+        let mut ed_bytes = [0u8; 114];
+        ed_bytes.copy_from_slice(&bytes[..114]);
+        let ed448_sig = Ed448Signature::from_bytes(&ed_bytes)
+            .map_err(|e| CryptoError::InvalidKey(format!("invalid Ed448 component: {e}")))?;
+        Ok(Self {
+            ed448_sig,
+            slh_dsa_sig: bytes[114..].to_vec(),
+        })
+    }
+}
+
+/// Ed448 + SLH-DSA-SHAKE-192f hybrid signature (both must verify).
+///
+/// The fast-signing sibling of [`Ed448SlhDsa192s`]: identical security
+/// contract and identical NIST category-3 security level — the f/s
+/// distinction is a performance tradeoff, not a security one. Choose per
+/// position: **192s** when signatures are stored long and verification is
+/// the hot path; **192f** (this construction) when signing happens often
+/// enough for multi-second signing to matter and 35,778-byte signatures are
+/// tolerable.
+#[cfg(feature = "slh-dsa")]
+#[derive(Clone, Debug)]
+pub struct Ed448SlhDsa192f {
+    /// The Ed448 signature (114 bytes).
+    pub ed448_sig: Ed448Signature,
+    /// The SLH-DSA-SHAKE-192f signature (35,664 bytes).
+    pub slh_dsa_sig: Vec<u8>,
+}
+
+#[cfg(feature = "slh-dsa")]
+impl Ed448SlhDsa192f {
+    /// Fixed serialized size: Ed448 signature (114) ‖ SLH-DSA-192f signature (35,664).
+    pub const BYTE_SIZE: usize = 114 + slhdsa_sizes::SIGNATURE_192F;
+
+    /// Sign deterministically with both Ed448 and SLH-DSA-192f keys.
+    ///
+    /// # Panics
+    /// Panics if SLH-DSA signing fails (e.g. malformed private key).
+    /// Use [`Ed448SlhDsa192f::try_sign`] for a fallible variant.
+    pub fn sign(ed448_sk: &Ed448SigningKey, slh_sk: &SlhDsa192fPrivateKey, message: &[u8]) -> Self {
+        Self::try_sign(ed448_sk, slh_sk, message).expect("SLH-DSA signing failed")
+    }
+
+    /// Sign deterministically with both keys, returning an error on failure.
+    pub fn try_sign(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa192fPrivateKey,
+        message: &[u8],
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-192f-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            slh_dsa_sig: sign_192f(message, slh_sk)?,
+        })
+    }
+
+    /// Sign with hedged `OptRand` randomization on the SLH-DSA leg.
+    ///
+    /// # Panics
+    /// Panics if SLH-DSA signing fails. Use [`Ed448SlhDsa192f::try_sign_hedged`]
+    /// for a fallible variant.
+    pub fn sign_hedged<R: RngCore + CryptoRng>(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa192fPrivateKey,
+        message: &[u8],
+        rng: &mut R,
+    ) -> Self {
+        Self::try_sign_hedged(ed448_sk, slh_sk, message, rng).expect("SLH-DSA signing failed")
+    }
+
+    /// Sign with hedged `OptRand` randomization, returning an error on failure.
+    ///
+    /// The Ed448 leg remains deterministic (RFC 8032); only the SLH-DSA leg
+    /// randomizes. Recommended production signing mode.
+    pub fn try_sign_hedged<R: RngCore + CryptoRng>(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa192fPrivateKey,
+        message: &[u8],
+        rng: &mut R,
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-192f-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            slh_dsa_sig: sign_192f_hedged(message, slh_sk, rng)?,
+        })
+    }
+
+    /// Verify both signatures - both MUST be valid.
+    ///
+    /// The Ed448 leg is checked first so single-leg forgeries fail fast.
+    pub fn verify(
+        ed448_pk: &Ed448VerifyingKey,
+        slh_pk: &SlhDsa192fPublicKey,
+        message: &[u8],
+        sig: &Self,
+    ) -> Result<()> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-192f-v1", message);
+        let message = __hybrid_payload.as_slice();
+        both_must_verify(
+            || ed448_check(ed448_pk, message, &sig.ed448_sig),
+            || slhdsa192f_check(slh_pk, message, &sig.slh_dsa_sig),
+        )
+    }
+
+    /// Serialize as `ed448_sig (114) ‖ slh_dsa_sig (35,664)` — fixed-size,
+    /// length-prefix-free.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(Self::BYTE_SIZE);
+        out.extend_from_slice(&self.ed448_sig.to_bytes());
+        out.extend_from_slice(&self.slh_dsa_sig);
+        out
+    }
+
+    /// Decode exactly [`Ed448SlhDsa192f::BYTE_SIZE`] bytes; any other length
+    /// is refused.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        if bytes.len() != Self::BYTE_SIZE {
+            return Err(CryptoError::InvalidKey(format!(
+                "Ed448+SLH-DSA-192f hybrid signature must be {} bytes, got {}",
+                Self::BYTE_SIZE,
+                bytes.len()
+            )));
+        }
+        let mut ed_bytes = [0u8; 114];
+        ed_bytes.copy_from_slice(&bytes[..114]);
+        let ed448_sig = Ed448Signature::from_bytes(&ed_bytes)
+            .map_err(|e| CryptoError::InvalidKey(format!("invalid Ed448 component: {e}")))?;
+        Ok(Self {
+            ed448_sig,
+            slh_dsa_sig: bytes[114..].to_vec(),
+        })
+    }
+}
+
+/// Ed448 + SLH-DSA-SHAKE-256s hybrid signature (both must verify).
+///
+/// The category-5 top of the zero-lattice ladder: classical Ed448 margin
+/// (~223-bit) plus NIST category-5 hash-based post-quantum security — the
+/// strongest signature assumption family the SDK exposes, and the natural
+/// root-of-trust tier for release-signing roots and long-horizon notary
+/// records that want maximum margin against both a quantum adversary and
+/// future cryptanalysis of any single assumption. Signatures are 29,906
+/// bytes (114 Ed448 + 29,792 SLH-DSA-256s) and signing costs multiple
+/// seconds — write-once, verify-for-decades positions only.
+///
+/// Signing is offered in two modes, mirroring the `pqc::slhdsa` posture:
+/// deterministic (bit-reproducible artifacts) and hedged `OptRand`
+/// (fault/side-channel defense — the recommended production default).
+#[cfg(feature = "slh-dsa")]
+#[derive(Clone, Debug)]
+pub struct Ed448SlhDsa256s {
+    /// The Ed448 signature (114 bytes).
+    pub ed448_sig: Ed448Signature,
+    /// The SLH-DSA-SHAKE-256s signature (29,792 bytes).
+    pub slh_dsa_sig: Vec<u8>,
+}
+
+#[cfg(feature = "slh-dsa")]
+impl Ed448SlhDsa256s {
+    /// Fixed serialized size: Ed448 signature (114) ‖ SLH-DSA-256s signature (29,792).
+    pub const BYTE_SIZE: usize = 114 + slhdsa_sizes::SIGNATURE_256S;
+
+    /// Sign deterministically with both Ed448 and SLH-DSA-256s keys.
+    ///
+    /// # Panics
+    /// Panics if SLH-DSA signing fails (e.g. malformed private key).
+    /// Use [`Ed448SlhDsa256s::try_sign`] for a fallible variant.
+    pub fn sign(ed448_sk: &Ed448SigningKey, slh_sk: &SlhDsa256sPrivateKey, message: &[u8]) -> Self {
+        Self::try_sign(ed448_sk, slh_sk, message).expect("SLH-DSA signing failed")
+    }
+
+    /// Sign deterministically with both keys, returning an error on failure.
+    pub fn try_sign(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa256sPrivateKey,
+        message: &[u8],
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-256s-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            slh_dsa_sig: sign_256s(message, slh_sk)?,
+        })
+    }
+
+    /// Sign with hedged `OptRand` randomization on the SLH-DSA leg.
+    ///
+    /// # Panics
+    /// Panics if SLH-DSA signing fails. Use [`Ed448SlhDsa256s::try_sign_hedged`]
+    /// for a fallible variant.
+    pub fn sign_hedged<R: RngCore + CryptoRng>(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa256sPrivateKey,
+        message: &[u8],
+        rng: &mut R,
+    ) -> Self {
+        Self::try_sign_hedged(ed448_sk, slh_sk, message, rng).expect("SLH-DSA signing failed")
+    }
+
+    /// Sign with hedged `OptRand` randomization, returning an error on failure.
+    ///
+    /// The Ed448 leg remains deterministic (RFC 8032); only the SLH-DSA leg
+    /// randomizes. This is the recommended production signing mode per the
+    /// crate's hedged-signing posture.
+    pub fn try_sign_hedged<R: RngCore + CryptoRng>(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa256sPrivateKey,
+        message: &[u8],
+        rng: &mut R,
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-256s-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            slh_dsa_sig: sign_256s_hedged(message, slh_sk, rng)?,
+        })
+    }
+
+    /// Verify both signatures - both MUST be valid.
+    ///
+    /// The Ed448 leg is checked first: it is orders of magnitude cheaper
+    /// than SLH-DSA verification, so single-leg forgeries fail fast.
+    pub fn verify(
+        ed448_pk: &Ed448VerifyingKey,
+        slh_pk: &SlhDsa256sPublicKey,
+        message: &[u8],
+        sig: &Self,
+    ) -> Result<()> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-256s-v1", message);
+        let message = __hybrid_payload.as_slice();
+        both_must_verify(
+            || ed448_check(ed448_pk, message, &sig.ed448_sig),
+            || slhdsa256s_check(slh_pk, message, &sig.slh_dsa_sig),
+        )
+    }
+
+    /// Serialize as `ed448_sig (114) ‖ slh_dsa_sig (29,792)` — fixed-size,
+    /// length-prefix-free.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(Self::BYTE_SIZE);
+        out.extend_from_slice(&self.ed448_sig.to_bytes());
+        out.extend_from_slice(&self.slh_dsa_sig);
+        out
+    }
+
+    /// Decode exactly [`Ed448SlhDsa256s::BYTE_SIZE`] bytes; any other length
+    /// is refused.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        if bytes.len() != Self::BYTE_SIZE {
+            return Err(CryptoError::InvalidKey(format!(
+                "Ed448+SLH-DSA-256s hybrid signature must be {} bytes, got {}",
+                Self::BYTE_SIZE,
+                bytes.len()
+            )));
+        }
+        let mut ed_bytes = [0u8; 114];
+        ed_bytes.copy_from_slice(&bytes[..114]);
+        let ed448_sig = Ed448Signature::from_bytes(&ed_bytes)
+            .map_err(|e| CryptoError::InvalidKey(format!("invalid Ed448 component: {e}")))?;
+        Ok(Self {
+            ed448_sig,
+            slh_dsa_sig: bytes[114..].to_vec(),
+        })
+    }
+}
+
+/// Ed448 + SLH-DSA-SHAKE-256f hybrid signature (both must verify).
+///
+/// The fast-signing sibling of [`Ed448SlhDsa256s`]: identical security
+/// contract and identical NIST category-5 security level — the f/s
+/// distinction is a performance tradeoff, not a security one. Choose per
+/// position: **256s** when signatures are stored long and verification is
+/// the hot path; **256f** (this construction) when signing happens often
+/// enough for multi-second signing to matter and 49,970-byte signatures
+/// are tolerable.
+#[cfg(feature = "slh-dsa")]
+#[derive(Clone, Debug)]
+pub struct Ed448SlhDsa256f {
+    /// The Ed448 signature (114 bytes).
+    pub ed448_sig: Ed448Signature,
+    /// The SLH-DSA-SHAKE-256f signature (49,856 bytes).
+    pub slh_dsa_sig: Vec<u8>,
+}
+
+#[cfg(feature = "slh-dsa")]
+impl Ed448SlhDsa256f {
+    /// Fixed serialized size: Ed448 signature (114) ‖ SLH-DSA-256f signature (49,856).
+    pub const BYTE_SIZE: usize = 114 + slhdsa_sizes::SIGNATURE_256F;
+
+    /// Sign deterministically with both Ed448 and SLH-DSA-256f keys.
+    ///
+    /// # Panics
+    /// Panics if SLH-DSA signing fails (e.g. malformed private key).
+    /// Use [`Ed448SlhDsa256f::try_sign`] for a fallible variant.
+    pub fn sign(ed448_sk: &Ed448SigningKey, slh_sk: &SlhDsa256fPrivateKey, message: &[u8]) -> Self {
+        Self::try_sign(ed448_sk, slh_sk, message).expect("SLH-DSA signing failed")
+    }
+
+    /// Sign deterministically with both keys, returning an error on failure.
+    pub fn try_sign(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa256fPrivateKey,
+        message: &[u8],
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-256f-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            slh_dsa_sig: sign_256f(message, slh_sk)?,
+        })
+    }
+
+    /// Sign with hedged `OptRand` randomization on the SLH-DSA leg.
+    ///
+    /// # Panics
+    /// Panics if SLH-DSA signing fails. Use [`Ed448SlhDsa256f::try_sign_hedged`]
+    /// for a fallible variant.
+    pub fn sign_hedged<R: RngCore + CryptoRng>(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa256fPrivateKey,
+        message: &[u8],
+        rng: &mut R,
+    ) -> Self {
+        Self::try_sign_hedged(ed448_sk, slh_sk, message, rng).expect("SLH-DSA signing failed")
+    }
+
+    /// Sign with hedged `OptRand` randomization, returning an error on failure.
+    ///
+    /// The Ed448 leg remains deterministic (RFC 8032); only the SLH-DSA leg
+    /// randomizes. Recommended production signing mode.
+    pub fn try_sign_hedged<R: RngCore + CryptoRng>(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa256fPrivateKey,
+        message: &[u8],
+        rng: &mut R,
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-256f-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            slh_dsa_sig: sign_256f_hedged(message, slh_sk, rng)?,
+        })
+    }
+
+    /// Verify both signatures - both MUST be valid.
+    ///
+    /// The Ed448 leg is checked first so single-leg forgeries fail fast.
+    pub fn verify(
+        ed448_pk: &Ed448VerifyingKey,
+        slh_pk: &SlhDsa256fPublicKey,
+        message: &[u8],
+        sig: &Self,
+    ) -> Result<()> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-256f-v1", message);
+        let message = __hybrid_payload.as_slice();
+        both_must_verify(
+            || ed448_check(ed448_pk, message, &sig.ed448_sig),
+            || slhdsa256f_check(slh_pk, message, &sig.slh_dsa_sig),
+        )
+    }
+
+    /// Serialize as `ed448_sig (114) ‖ slh_dsa_sig (49,856)` — fixed-size,
+    /// length-prefix-free.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(Self::BYTE_SIZE);
+        out.extend_from_slice(&self.ed448_sig.to_bytes());
+        out.extend_from_slice(&self.slh_dsa_sig);
+        out
+    }
+
+    /// Decode exactly [`Ed448SlhDsa256f::BYTE_SIZE`] bytes; any other length
+    /// is refused.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        if bytes.len() != Self::BYTE_SIZE {
+            return Err(CryptoError::InvalidKey(format!(
+                "Ed448+SLH-DSA-256f hybrid signature must be {} bytes, got {}",
                 Self::BYTE_SIZE,
                 bytes.len()
             )));

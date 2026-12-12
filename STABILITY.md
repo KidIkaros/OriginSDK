@@ -71,7 +71,9 @@ design is custom or weak.
 | `decaf448` (`0x0609`, RFC 9496) | B/C | RFC 9496 canonical decoding, cofactor-8 clearing, identity rejection, `hash_to_point`, DH roundtrips (`tests/decaf448.rs`) over `ed448-goldilocks` | wrapper + upstream pre-release `ed448-goldilocks`; in Phase 1 audit scope |
 | CPace-decaf448/SHAKE-256 (`0x060B`, draft-irtf-cfrg-cpace-21) | B/C | Complete draft Appendix B.4 KATs, Appendix A encoding vectors, invalid-input abort vectors, wrong-password non-oracle and error-shape tests (`tests/cpace.rs`) over `decaf448`/SHAKE-256 | custom protocol composition over upstream pre-release `ed448-goldilocks`; draft protocol, external review pending |
 | Zero-lattice hybrid signing (Ed448 + SLH-DSA-128s/128f) | C | 20 integration tests (`tests/ed448_slhdsa_hybrid.rs`), fixed-size serialization and single-leg forgery rejection suites | novel composition introduced in 0.12.0/0.13.0; external review pending |
+| Zero-lattice hybrid signing (Ed448 + SLH-DSA-192s/192f/256s/256f) | C | mirrors of the 128s/f suites (`tests/ed448_slhdsa_hybrid.rs`): roundtrip, single-leg forgery rejection, H-1 replay resistance, hedged mode, fixed-size serialization, cross-set non-interoperability | additive category-3/5 escalation of the 0.12.0/0.13.0 composition; external review pending |
 | SLH-DSA-128f/128s | C | upstream `slh-dsa` implementation exercised through deterministic, wrong-key/tamper, size, and hedged-mode integration tests | optional pre-release RustCrypto dependency; no independent SDK-level review |
+| SLH-DSA-SHAKE-192s/f/256s/f (FIPS 205 categories 3 and 5) | C | upstream `slh-dsa` exercised per set through deterministic, wrong-key/tamper, size (cross-checked against FIPS 205 Table 2) and hedged-mode integration tests | optional pre-release RustCrypto dependency; no independent SDK-level review |
 | HQC-128 / hybrid KEM suites `0x0004`/`0x0006`/`0x0007` | C | upstream `hqc-kem` implementation, deterministic/random roundtrips, implicit-rejection and frozen hybrid-combiner vectors (`tests/decaf448.rs` for `0x0007`) | optional pre-release RustCrypto dependency plus custom dual-KDF combiner; in Phase 1 audit scope |
 | ML-KEM-768 / hybrid KEM suites `0x0002`/`0x0003` | C | upstream `ml-kem` implementation exercised through hybrid roundtrip and frozen-vector tests | optional pre-1.0 RustCrypto dependency plus custom combiner; external review pending |
 | Ed41417 (Curve41417) ECC | C | internal test vectors | custom ECC — highest-risk component in the crate |
@@ -115,7 +117,7 @@ A CycloneDX 1.6 Cryptographic Bill of Materials is generated from the
 cargo run --bin cbom > cbom.json
 ```
 
-All 47 algorithm assets are classified by primitive, implementation platform,
+All 57 algorithm assets are classified by primitive, implementation platform,
 execution environment, and provenance (custom vs external). A unit test pins
 the inventory count (`cbom.json`) so new variants cannot ship without CBOM coverage. (For
 context: none of the seven PQC libraries audited in arXiv:2605.17061 shipped

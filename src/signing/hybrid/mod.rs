@@ -33,6 +33,7 @@
 //! - [`Ed25519Falcon512`] — Ed25519 + Falcon-512 (lattice, smaller sigs)
 //! - [`Ed448Falcon1024`] — Ed448 + Falcon-1024
 //! - `Ed448SlhDsa128s` / `Ed448SlhDsa128f` — Ed448 + SLH-DSA (feature `slh-dsa`), zero-lattice
+//! - `Ed448SlhDsa192s` / `Ed448SlhDsa192f` / `Ed448SlhDsa256s` / `Ed448SlhDsa256f` — the category-3/5 zero-lattice escalations of the same construction
 //! - `Ed448Faest128s` / `Ed448Faest128f` — Ed448 + FAEST (feature `faest`), experimental Tier C
 //!
 //! ### KDF constructions (derived from master seed)
@@ -135,5 +136,8 @@ pub use constructions::{
 #[cfg(feature = "faest")]
 pub use constructions::{Ed448Faest128f, Ed448Faest128s};
 #[cfg(feature = "slh-dsa")]
-pub use constructions::{Ed448SlhDsa128f, Ed448SlhDsa128s};
+pub use constructions::{
+    Ed448SlhDsa128f, Ed448SlhDsa128s, Ed448SlhDsa192f, Ed448SlhDsa192s, Ed448SlhDsa256f,
+    Ed448SlhDsa256s,
+};
 pub use kdf::{derive_hybrid_keys, HybridSubkeys};

@@ -80,6 +80,14 @@ pub enum AlgorithmId {
     // docs/RESEARCH-NOTE-cryptanalysis-evidence.md section 6.
     /// SLH-DSA-SHAKE-128s (SPHINCS+, FIPS 205 compact 7,856-byte signatures)
     SlhDsa128s = 0x0407,
+    /// SLH-DSA-SHAKE-192s (FIPS 205, NIST category 3, compact 16,224-byte signatures)
+    SlhDsa192s = 0x0408,
+    /// SLH-DSA-SHAKE-192f (FIPS 205, NIST category 3, fast 35,664-byte signatures)
+    SlhDsa192f = 0x0409,
+    /// SLH-DSA-SHAKE-256s (FIPS 205, NIST category 5, compact 29,792-byte signatures)
+    SlhDsa256s = 0x040A,
+    /// SLH-DSA-SHAKE-256f (FIPS 205, NIST category 5, fast 49,856-byte signatures)
+    SlhDsa256f = 0x040B,
 
     // ── Hybrid signatures (0x05xx) ────────────────────────────────────
     /// Ed25519 + Falcon-1024
@@ -102,6 +110,14 @@ pub enum AlgorithmId {
     Ed448Faest128s = 0x0509,
     /// Ed448 + FAEST-128f — experimental Tier C hybrid, fast parameter set
     Ed448Faest128f = 0x050A,
+    /// Ed448 + SLH-DSA-SHAKE-192s — zero-lattice hybrid, NIST category 3
+    Ed448SlhDsa192s = 0x050B,
+    /// Ed448 + SLH-DSA-SHAKE-192f — zero-lattice hybrid, category 3 fast parameter set
+    Ed448SlhDsa192f = 0x050C,
+    /// Ed448 + SLH-DSA-SHAKE-256s — zero-lattice hybrid, NIST category 5
+    Ed448SlhDsa256s = 0x050D,
+    /// Ed448 + SLH-DSA-SHAKE-256f — zero-lattice hybrid, category 5 fast parameter set
+    Ed448SlhDsa256f = 0x050E,
 
     // ── KEM (0x06xx) ───────────────────────────────────────────────────
     /// Streamlined NTRU Prime (sntrup761)
@@ -200,6 +216,10 @@ impl AlgorithmId {
             Self::Falcon1024 => "Falcon-1024",
             Self::SlhDsa => "SLH-DSA (SPHINCS+)",
             Self::SlhDsa128s => "SLH-DSA-SHAKE-128s",
+            Self::SlhDsa192s => "SLH-DSA-SHAKE-192s",
+            Self::SlhDsa192f => "SLH-DSA-SHAKE-192f",
+            Self::SlhDsa256s => "SLH-DSA-SHAKE-256s",
+            Self::SlhDsa256f => "SLH-DSA-SHAKE-256f",
             Self::Ed25519Falcon1024 => "Ed25519+Falcon-1024",
             Self::Ed25519Falcon512 => "Ed25519+Falcon-512",
             Self::Ed448Falcon1024 => "Ed448+Falcon-1024",
@@ -208,6 +228,10 @@ impl AlgorithmId {
             Self::Ed25519Skein512 => "Ed25519+Skein-512",
             Self::Ed448SlhDsa128s => "Ed448+SLH-DSA-128s",
             Self::Ed448SlhDsa128f => "Ed448+SLH-DSA-128f",
+            Self::Ed448SlhDsa192s => "Ed448+SLH-DSA-192s",
+            Self::Ed448SlhDsa192f => "Ed448+SLH-DSA-192f",
+            Self::Ed448SlhDsa256s => "Ed448+SLH-DSA-256s",
+            Self::Ed448SlhDsa256f => "Ed448+SLH-DSA-256f",
             Self::Ed448Faest128s => "Ed448+FAEST-128s",
             Self::Ed448Faest128f => "Ed448+FAEST-128f",
             Self::NtruPrime => "NTRU Prime (sntrup761)",
@@ -260,6 +284,10 @@ impl AlgorithmId {
                 | Self::Ed448Falcon1024
                 | Self::Ed448SlhDsa128s
                 | Self::Ed448SlhDsa128f
+                | Self::Ed448SlhDsa192s
+                | Self::Ed448SlhDsa192f
+                | Self::Ed448SlhDsa256s
+                | Self::Ed448SlhDsa256f
                 | Self::Ed448Faest128s
                 | Self::Ed448Faest128f
                 | Self::X25519NtruPrime
@@ -306,6 +334,10 @@ impl AlgorithmId {
             | Self::Falcon1024
             | Self::SlhDsa
             | Self::SlhDsa128s
+            | Self::SlhDsa192s
+            | Self::SlhDsa192f
+            | Self::SlhDsa256s
+            | Self::SlhDsa256f
             | Self::Ed41417
             | Self::Secp256r1
             | Self::Ed25519Falcon1024
@@ -316,6 +348,10 @@ impl AlgorithmId {
             | Self::Ed25519Skein512
             | Self::Ed448SlhDsa128s
             | Self::Ed448SlhDsa128f
+            | Self::Ed448SlhDsa192s
+            | Self::Ed448SlhDsa192f
+            | Self::Ed448SlhDsa256s
+            | Self::Ed448SlhDsa256f
             | Self::Ed448Faest128s
             | Self::Ed448Faest128f => "signature",
             Self::NtruPrime
@@ -360,11 +396,23 @@ impl AlgorithmId {
             Self::Ed448 | Self::Ed41417 => (SecurityDomain::Signature, 150),
             Self::Falcon512 | Self::SlhDsa | Self::SlhDsa128s => (SecurityDomain::Signature, 200),
             Self::Falcon1024 => (SecurityDomain::Signature, 250),
+            // Hash-based SLH-DSA above category 1: the conservative signature
+            // family. Category-3 ranks alongside Falcon-1024; category-5
+            // (the strongest signature assumption the SDK exposes) ranks
+            // above every lattice-based standalone set.
+            Self::SlhDsa192s | Self::SlhDsa192f => (SecurityDomain::Signature, 250),
+            Self::SlhDsa256s | Self::SlhDsa256f => (SecurityDomain::Signature, 300),
             Self::Ed25519Falcon512 => (SecurityDomain::Signature, 300),
             Self::Ed25519Falcon1024 => (SecurityDomain::Signature, 400),
             Self::Ed448Falcon1024 => (SecurityDomain::Signature, 450),
             Self::Ed448SlhDsa128s => (SecurityDomain::Signature, 400),
             Self::Ed448SlhDsa128f => (SecurityDomain::Signature, 400),
+            // Zero-lattice hybrids escalate with their SLH-DSA category:
+            // category 3 ties Ed448+Falcon-1024, category 5 tops the ladder.
+            Self::Ed448SlhDsa192s => (SecurityDomain::Signature, 450),
+            Self::Ed448SlhDsa192f => (SecurityDomain::Signature, 450),
+            Self::Ed448SlhDsa256s => (SecurityDomain::Signature, 500),
+            Self::Ed448SlhDsa256f => (SecurityDomain::Signature, 500),
             Self::Ed448Faest128s => (SecurityDomain::Signature, 400),
             Self::Ed448Faest128f => (SecurityDomain::Signature, 400),
             // KEM / Key agreement
@@ -437,6 +485,10 @@ pub const ALL_ALGORITHM_IDS: &[AlgorithmId] = &[
     AlgorithmId::Falcon1024,
     AlgorithmId::SlhDsa,
     AlgorithmId::SlhDsa128s,
+    AlgorithmId::SlhDsa192s,
+    AlgorithmId::SlhDsa192f,
+    AlgorithmId::SlhDsa256s,
+    AlgorithmId::SlhDsa256f,
     AlgorithmId::Ed25519Falcon1024,
     AlgorithmId::Ed25519Falcon512,
     AlgorithmId::Ed448Falcon1024,
@@ -445,6 +497,10 @@ pub const ALL_ALGORITHM_IDS: &[AlgorithmId] = &[
     AlgorithmId::Ed25519Skein512,
     AlgorithmId::Ed448SlhDsa128s,
     AlgorithmId::Ed448SlhDsa128f,
+    AlgorithmId::Ed448SlhDsa192s,
+    AlgorithmId::Ed448SlhDsa192f,
+    AlgorithmId::Ed448SlhDsa256s,
+    AlgorithmId::Ed448SlhDsa256f,
     AlgorithmId::Ed448Faest128s,
     AlgorithmId::Ed448Faest128f,
     AlgorithmId::NtruPrime,

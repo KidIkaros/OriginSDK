@@ -2,6 +2,15 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
+## [Unreleased]
+
+### Added — SLH-DSA-SHAKE category-3/5 parameter sets + zero-lattice hybrid escalation (feature `slh-dsa`)
+
+- **`src/pqc/slhdsa.rs`:** `Shake192s`/`Shake192f` (NIST category 3; 16,224 / 35,664-byte signatures) and `Shake256s`/`Shake256f` (category 5; 29,792 / 49,856-byte signatures) — per-set key types with zeroize-on-drop, deterministic and hedged signing, seed-based keygen. Hedged `OptRand` is exactly `n` bytes wide (24/32) per FIPS 205 `PRF_msg`. This is the tier BSI TR-02102-1's 2035 horizon is written for: root-of-trust signatures that stay verifiable when category-1 margins no longer suffice.
+- **`Ed448SlhDsa192s` / `Ed448SlhDsa192f` / `Ed448SlhDsa256s` / `Ed448SlhDsa256f` hybrids (`signing/hybrid/constructions.rs`):** mirror `Ed448SlhDsa128s/f` — AND-composition, H-1 cross-context replay resistance via per-set domain strings, deterministic + hedged modes, fixed-size wire serialization with wrong-length refusal.
+- **`AlgorithmId` additions (`0x0408`–`0x040B`, `0x050B`–`0x050E`):** wired through the name/primitive/hybrid/security-level classifiers; standalone category-3 ranks 250 (with Falcon-1024), category-5 ranks 300 (above every lattice standalone set); hybrid category-3 ranks 450, category-5 ranks 500 (top of the signature ladder). CBOM inventory 49 → 57 algorithm assets (`cbom.json` regenerated).
+- **Tests:** `tests/slhdsa_signing.rs` +11 (per-set deterministic keygen, roundtrip, tamper/wrong-key rejection, hedged distinctness, FIPS 205 Table 2 size pins); `tests/ed448_slhdsa_hybrid.rs` +12 (roundtrip, single-leg rejection, replay resistance, hedged mode, serialization roundtrip, 192s↔192f↔256s non-interoperability).
+
 ## [0.17.0] — 2026-12-11
 
 ### Added — FAEST-128s/f VOLE-in-the-head signatures (experimental, feature-gated, non-production)

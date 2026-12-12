@@ -287,6 +287,66 @@
       "type": "cryptographic-asset"
     },
     {
+      "bom-ref": "algorithm/0x0408",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "signature"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "externally maintained crate",
+      "name": "SLH-DSA-SHAKE-192s",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "algorithm/0x0409",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "signature"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "externally maintained crate",
+      "name": "SLH-DSA-SHAKE-192f",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "algorithm/0x040A",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "signature"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "externally maintained crate",
+      "name": "SLH-DSA-SHAKE-256s",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "algorithm/0x040B",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "signature"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "externally maintained crate",
+      "name": "SLH-DSA-SHAKE-256f",
+      "type": "cryptographic-asset"
+    },
+    {
       "bom-ref": "algorithm/0x0501",
       "cryptoProperties": {
         "algorithmProperties": {
@@ -428,6 +488,78 @@
       },
       "description": "custom composition of external primitives",
       "name": "Ed448+SLH-DSA-128f",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "algorithm/0x050B",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "signature"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "custom composition of external primitives",
+      "name": "Ed448+SLH-DSA-192s",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "algorithm/0x050C",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "signature"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "custom composition of external primitives",
+      "name": "Ed448+SLH-DSA-192f",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "algorithm/0x050D",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "signature"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "custom composition of external primitives",
+      "name": "Ed448+SLH-DSA-256s",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "algorithm/0x050E",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "rust",
+          "primitive": "signature"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "custom composition of external primitives",
+      "name": "Ed448+SLH-DSA-256f",
       "type": "cryptographic-asset"
     },
     {

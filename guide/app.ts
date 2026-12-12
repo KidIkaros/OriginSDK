@@ -124,7 +124,7 @@ const SECTIONS: Section[] = [
   {
     id: "availability", label: "5 Availability", heading: "5 · Availability", experiments: [],
     paras: [
-      'Install (crates.io lags the tag): origin-crypto-sdk = { git = "https://github.com/KidIkaros/OriginSDK", tag = "v0.18.0" } — Apache-2.0, MSRV 1.95.',
+      'Install (crates.io lags the tag): origin-crypto-sdk = { git = "https://github.com/KidIkaros/OriginSDK", tag = "v0.19.0" } — Apache-2.0, MSRV 1.95.',
       "Reproduce any experiment: cargo run --release --example hybrid_sign (likewise encrypt_file, seed_tree, kdf_derive). This demo executes those same binaries from target/release/examples/.",
       "Release integrity: the release process is documented in RELEASE.md and verification keys are published in RELEASE-KEYS.md (origin-notary).",
       "Regenerate the inventory: cargo run --bin cbom > cbom.json — CycloneDX 1.6, generated from src/algorithm_id.rs (the single source of truth); a unit test pins the inventory count so new variants cannot ship without CBOM coverage.",
@@ -285,7 +285,7 @@ export function view(frame: Frame) {
   const { theme } = frame
   const full = frame.rect
   text(frame, full.x, full.y,
-    truncate(" OriginSDK · an interactive paper · v0.18.0 · hybrid-first Rust cryptography", full.columns),
+    truncate(" OriginSDK · an interactive paper · v0.19.0 · hybrid-first Rust cryptography", full.columns),
     { fg: theme.primary, bold: true })
 
   const rows = split(full, "rows", [1, -1, 1])

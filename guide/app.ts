@@ -77,7 +77,7 @@ const SECTIONS: Section[] = [
   {
     id: "abstract", label: "Abstract", heading: "Abstract", experiments: [],
     paras: [
-      "OriginSDK is a hybrid-first cryptographic library in Rust (v0.17.0, Apache-2.0, MSRV 1.95). Every recommended suite composes a classical and a post-quantum primitive, so the suite holds if either assumption survives: Ed25519 + Falcon-1024 for signatures, X25519 + sntrup761 for key establishment, ChaCha20-BLAKE3 for committing AEAD.",
+      "OriginSDK is a hybrid-first cryptographic library in Rust (v0.18.0, Apache-2.0, MSRV 1.95). Every recommended suite composes a classical and a post-quantum primitive, so the suite holds if either assumption survives: Ed25519 + Falcon-1024 for signatures, X25519 + sntrup761 for key establishment, ChaCha20-BLAKE3 for committing AEAD.",
       "Assurance is published as evidence tiers, not blanket claims: A — externally validated upstream; B — custom implementation, byte-exact against independent reference vectors; C — custom construction, internal evidence only, external review pending. A CycloneDX 1.6 CBOM inventories every algorithm asset (Appendix A).",
       "This interactive paper presents the construction (§2), the evidence model (§3), performance (§4) and reproducibility (§5). Experiments E1–E4 execute the SDK's own example binaries from the release build — no reimplementation, no mocked output. Navigate the outline with the arrow keys, jump with 1–6, run experiments with r, quit with q.",
     ],
@@ -124,7 +124,7 @@ const SECTIONS: Section[] = [
   {
     id: "availability", label: "5 Availability", heading: "5 · Availability", experiments: [],
     paras: [
-      'Install (crates.io lags the tag): origin-crypto-sdk = { git = "https://github.com/KidIkaros/OriginSDK", tag = "v0.17.0" } — Apache-2.0, MSRV 1.95.',
+      'Install (crates.io lags the tag): origin-crypto-sdk = { git = "https://github.com/KidIkaros/OriginSDK", tag = "v0.18.0" } — Apache-2.0, MSRV 1.95.',
       "Reproduce any experiment: cargo run --release --example hybrid_sign (likewise encrypt_file, seed_tree, kdf_derive). This demo executes those same binaries from target/release/examples/.",
       "Release integrity: the release process is documented in RELEASE.md and verification keys are published in RELEASE-KEYS.md (origin-notary).",
       "Regenerate the inventory: cargo run --bin cbom > cbom.json — CycloneDX 1.6, generated from src/algorithm_id.rs (the single source of truth); a unit test pins the inventory count so new variants cannot ship without CBOM coverage.",
@@ -135,7 +135,7 @@ const SECTIONS: Section[] = [
     id: "cbom", label: "6 CBOM · Appendix A", heading: "Appendix A · Cryptographic Bill of Materials", experiments: [],
     paras: [
       cbom.length
-        ? `CycloneDX 1.6 CBOM, read live from cbom.json at startup. STABILITY.md prose says 47 assets; the inventory now carries ${cbom.length} — the v0.17.0 FAEST-128s/f additions postdate that sentence. cbom.json is authoritative.`
+        ? `CycloneDX 1.6 CBOM, read live from cbom.json at startup — ${cbom.length} assets, matching STABILITY.md (a unit test pins the count so variants cannot ship without CBOM coverage; v0.18.0 added the SLH-DSA-SHAKE category-3/5 family).`
         : "CycloneDX 1.6 CBOM. cbom.json was not found — set ORIGIN_SDK_ROOT to the SDK repo, or regenerate it there with: cargo run --bin cbom > cbom.json.",
       "@@CBOM@@",
     ],
@@ -285,7 +285,7 @@ export function view(frame: Frame) {
   const { theme } = frame
   const full = frame.rect
   text(frame, full.x, full.y,
-    truncate(" OriginSDK · an interactive paper · v0.17.0 · hybrid-first Rust cryptography", full.columns),
+    truncate(" OriginSDK · an interactive paper · v0.18.0 · hybrid-first Rust cryptography", full.columns),
     { fg: theme.primary, bold: true })
 
   const rows = split(full, "rows", [1, -1, 1])

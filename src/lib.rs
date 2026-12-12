@@ -24,7 +24,7 @@
 //! | Authenticated encryption | [`chacha20_blake3::ChaCha20Blake3`] | Committing AEAD (256-bit key, 192-bit nonce) |
 //! | Hybrid key encapsulation | `X25519NtruHqcKem` (`hqc`, Suite `0x0004`) or [`kem::hybrid::X25519NtruKem`] (default, Suite `0x0001`) | Non-cyclotomic lattice + code-based diversity |
 //! | Hybrid digital signatures | [`HybridSigningKeyBundle`] | `Ed25519 + Falcon-1024` (both must verify) |
-//! | Archival / non-lattice signatures | `pqc::slhdsa` (`slh-dsa` feature) | `Shake128s` / `Shake128f` with hedged signing |
+//! | Archival / non-lattice signatures | `pqc::slhdsa` (`slh-dsa` feature) | SHAKE sets 128s/f, 192s/f, 256s/f (FIPS 205 categories 1/3/5) with hedged signing |
 //! | Password / key derivation | [`Argon2id`] / [`hkdf_sha3_512`] / [`hkdf_sha3_256`] | `Argon2id` for passwords; `HKDF-SHA3-512` for ratchet state |
 //!
 //! # Quick start
@@ -113,8 +113,9 @@
 //!   non-cyclotomic lattice and code-based PQ diversity with transcript/key binding.
 //! - For **signatures**: use the hybrid (Ed25519 + PQ) — see [`signing::hybrid`].
 //!   Both must verify, so a vulnerability in one primitive does not break security.
-//!   For archival or non-lattice signing, use `pqc::slhdsa` (`Shake128s` / `Shake128f`)
-//!   with hedged signing.
+//!   For archival or non-lattice signing, use `pqc::slhdsa` (SHAKE sets `Shake128s/f`,
+//!   `Shake192s/f`, `Shake256s/f` — FIPS 205 categories 1/3/5) with hedged signing; the
+//!   category-3/5 sets are the root-of-trust tier (BSI TR-02102-1's 2035 horizon).
 //! - For **encryption**: prefer [`chacha20_blake3`] (committing AEAD).
 //!   Avoid XChaCha20-Poly1305 unless you specifically need the smaller tag
 //!   and accept the partitioning-oracle risk.

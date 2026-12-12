@@ -125,24 +125,24 @@ versioning policy, and tracks validation coverage.
 | Type | Size (bytes) | Constant |
 |------|-------------|----------|
 | Public key | 1793 | `sizes::PUBLIC_KEY` |
-| Private key | 2305 | `sizes::PRIVATE_KEY` |
-| Signature | ≤1577 | `sizes::SIGNATURE` |
+| Private key | 2369 | `sizes::PRIVATE_KEY` |
+| Signature | 1280 (fixed) | `sizes::SIGNATURE_MAX` |
 
-- **Encoding:** FIPS 206 compressed-tree format (header 0x50)
+- **Encoding:** c-fn-dsa compact format (header 0x30 + logn = 0x3A); draft FIPS 206 / FN-DSA — unpublished as of 2026-12
 - **Validation:** `from_bytes` constructors validate exact length
-- **Ownership:** SDK-owned (FIPS 206 wire-compatible via `falcon-rs`)
+- **Ownership:** SDK-owned (c-fn-dsa wire-compatible via `falcon-rs` 0.4)
 
 ### 5. Falcon-512 Key/Signature (`pqc/falcon512.rs`)
 
 | Type | Size (bytes) | Constant |
 |------|-------------|----------|
 | Public key | 897 | `PK_LEN` |
-| Private key | 1281 | `SK_LEN` |
-| Signature | ≤809 | `MAX_SIGNATURE_LEN` |
+| Private key | 1345 | `SK_LEN` |
+| Signature | 666 (fixed) | `MAX_SIGNATURE_LEN` |
 
-- **Encoding:** FIPS 206 compressed-tree format (header 0x30)
+- **Encoding:** c-fn-dsa compact format (header 0x30 + logn = 0x39); draft FIPS 206 / FN-DSA — unpublished as of 2026-12
 - **Validation:** `from_bytes` constructors validate exact/max length
-- **Ownership:** SDK-owned (FIPS 206 wire-compatible via `falcon-rs`)
+- **Ownership:** SDK-owned (c-fn-dsa wire-compatible via `falcon-rs` 0.4)
 
 ### 6. Ed448 Key/Signature (`pqc/ed448.rs`)
 

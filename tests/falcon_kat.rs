@@ -2,29 +2,29 @@
 
 //! Falcon (FN-DSA) Known Answer Tests.
 //!
-//! These tests verify the `falcon-rs` crate (NIST FIPS 206) through our
-//! wrapper API. The `falcon-rs` crate passes all NIST PQC KAT vectors
-//! internally (via its own `nist_kat.rs` test that implements the full
-//! AES-256-CTR DRBG procedure). These tests provide additional regression
-//! coverage through our wrapper layer.
+//! These tests verify `falcon-rs` 0.4.0 — a port of c-fn-dsa, the
+//! reference implementation of draft FIPS 206 (FN-DSA; unpublished as of
+//! 2026-12) — through our wrapper API. Upstream validates its high-level
+//! API against the C reference API (every domain mode plus 200 randomized
+//! cases); these tests add regression coverage through our wrapper layer.
 //!
 //! ## Why not use the old NIST PQC KAT file?
 //!
 //! The old `falcon512-KAT.rsp` file (from the NIST PQC submission) uses
 //! the original Falcon signature format (header byte 0x02), which is
-//! incompatible with the FIPS 206 format implemented by `falcon-rs`
-//! (header bytes 0x30 for padded, 0x50 for constant-time). NIST has not
-//! yet published ACVP test vectors for the FIPS 206 domain-separation
-//! layer, so we use deterministic regression vectors instead, following
-//! the same approach as the `falcon-rs` crate's own `fips206_kat.rs`.
+//! incompatible with the c-fn-dsa format implemented by `falcon-rs` 0.4.0
+//! (header byte 0x30 + logn, fixed-size padded). NIST has not published
+//! ACVP test vectors for the draft domain-separation layer, so we use
+//! deterministic regression vectors instead, following the same approach
+//! as the `falcon-rs` crate's own KAT tests.
 //!
 //! ## Test coverage
 //!
 //! 1. **Keygen determinism**: same seed → same keypair (Falcon-512 and 1024)
-//! 2. **Key sizes**: pk=897/1793, sk=1281/2305 (FIPS 206 wire sizes)
+//! 2. **Key sizes**: pk=897/1793, sk=1345/2369 (draft FIPS 206 / c-fn-dsa wire sizes)
 //! 3. **Sign/verify roundtrip**: keygen → sign → verify
 //! 4. **Deterministic signing**: same (key, msg, nonce) → same signature
-//! 5. **Cross-variant verification**: CT-format sig verified by padded-format verifier
+//! 5. **Signature format**: fixed-size padded format (header 0x30 + logn)
 //! 6. **Negative tests**: wrong message, wrong key, tampered signature
 //! 7. **NIST KAT file format check**: documents the format incompatibility
 //!
@@ -123,8 +123,9 @@ fn nist_kat_file_loads() {
 
 #[test]
 fn nist_kat_pk_size_matches_fips206() {
-    // The NIST PQC submission and FIPS 206 share the same public key format.
-    // Both use 897 bytes for Falcon-512.
+    // The NIST PQC submission and the draft FIPS 206 / c-fn-dsa encoding
+    // both use 897 bytes for the Falcon-512 public key (what this test
+    // checks — byte-for-byte format equality is not asserted).
     let vectors = parse_nist_kat_file();
     for (i, v) in vectors.iter().enumerate() {
         assert_eq!(
@@ -138,15 +139,16 @@ fn nist_kat_pk_size_matches_fips206() {
 
 #[test]
 fn nist_kat_sk_size_differs_from_fips206() {
-    // The NIST PQC submission uses a different secret key format than FIPS 206.
-    // The old format includes expanded key data (4097 bytes for Falcon-512),
-    // while FIPS 206 uses a compact format (1281 bytes).
+    // The NIST PQC submission uses a different secret key format than the
+    // draft FIPS 206 / c-fn-dsa encoding. The old format includes expanded
+    // key data (4097 bytes for Falcon-512), while falcon-rs 0.4.0 uses the
+    // compact format (1345 bytes).
     let vectors = parse_nist_kat_file();
     for (i, v) in vectors.iter().enumerate().take(5) {
         assert_ne!(
             v.sk.len(),
-            1281,
-            "vector {i}: old NIST PQC sk should differ from FIPS 206 (got {} bytes)",
+            1345,
+            "vector {i}: old NIST PQC sk should differ from the 0.4.0 compact format (got {} bytes)",
             v.sk.len()
         );
     }
@@ -155,8 +157,9 @@ fn nist_kat_sk_size_differs_from_fips206() {
 #[test]
 fn nist_kat_signature_format_is_not_fips206() {
     // Documents that the old NIST PQC KAT signatures use a different format
-    // than FIPS 206. The signature header byte in the old format is 0x00-0x0F
-    // (encoded logn), while FIPS 206 uses 0x30 (padded) or 0x50 (CT).
+    // than the c-fn-dsa encoding. The signature header byte in the old
+    // format is 0x00-0x0F (encoded logn), while falcon-rs 0.4.0 produces
+    // the fixed-size padded format with header 0x30 + logn.
     let vectors = parse_nist_kat_file();
     for (i, v) in vectors.iter().enumerate().take(5) {
         let sig_len = v.smlen - v.mlen;
@@ -164,7 +167,7 @@ fn nist_kat_signature_format_is_not_fips206() {
         let header = sig_bytes[0];
         let high_nibble = header >> 4;
         // Old NIST PQC format: header high nibble is 0x0 (encoded logn)
-        // FIPS 206 format: header high nibble is 0x3 (padded) or 0x5 (CT)
+        // c-fn-dsa format: header high nibble is 0x3 (padded)
         assert_eq!(
             high_nibble, 0x0,
             "vector {i}: old NIST PQC format expected (header 0x{:02x})",
@@ -174,7 +177,7 @@ fn nist_kat_signature_format_is_not_fips206() {
 }
 
 // ============================================================================
-// FIPS 206 Regression Vectors (via falcon-rs generate_deterministic)
+// Draft FIPS 206 / c-fn-dsa Regression Vectors (via falcon-rs 0.4.0)
 // ============================================================================
 
 /// Test seed for Falcon-512 regression vectors.
@@ -207,12 +210,12 @@ fn falcon512_key_sizes_match_fips206() {
     assert_eq!(
         kp.public_key().len(),
         897,
-        "Falcon-512 public key must be 897 bytes (FIPS 206)"
+        "Falcon-512 public key must be 897 bytes (draft FIPS 206)"
     );
     assert_eq!(
         kp.private_key().len(),
-        1281,
-        "Falcon-512 private key must be 1281 bytes (FIPS 206)"
+        1345,
+        "Falcon-512 private key must be 1345 bytes (draft FIPS 206 / c-fn-dsa compact encoding)"
     );
 }
 
@@ -224,12 +227,12 @@ fn falcon1024_key_sizes_match_fips206() {
     assert_eq!(
         kp.public_key().len(),
         1793,
-        "Falcon-1024 public key must be 1793 bytes (FIPS 206)"
+        "Falcon-1024 public key must be 1793 bytes (draft FIPS 206)"
     );
     assert_eq!(
         kp.private_key().len(),
-        2305,
-        "Falcon-1024 private key must be 2305 bytes (FIPS 206)"
+        2369,
+        "Falcon-1024 private key must be 2369 bytes (draft FIPS 206 / c-fn-dsa compact encoding)"
     );
 }
 
@@ -394,19 +397,24 @@ fn falcon512_from_keys_roundtrip() {
 }
 
 #[test]
-fn falcon512_signature_is_ct_format() {
-    // FIPS 206 constant-time format has header byte 0x50 + logn.
-    // For Falcon-512 (logn=9): header = 0x59
+fn falcon512_signature_is_padded_format() {
+    // falcon-rs 0.4.0 (c-fn-dsa) produces the fixed-size padded format:
+    // header byte 0x30 + logn (0x39 for Falcon-512), zero-padded to 666 bytes.
     let kp = FnDsaKeyPair::generate_deterministic(&FALCON512_SEED, 9).expect("Falcon-512 keygen");
     let sig = kp
-        .sign(b"ct format check", &DomainSeparation::None)
+        .sign(b"padded format check", &DomainSeparation::None)
         .expect("sign");
 
+    assert_eq!(
+        sig.to_bytes().len(),
+        666,
+        "Falcon-512 signature must be the fixed 666-byte padded format"
+    );
     let header = sig.to_bytes()[0];
     assert_eq!(
         header >> 4,
-        0x5,
-        "Falcon-512 signature must be CT format (header 0x5x), got 0x{:02x}",
+        0x3,
+        "Falcon-512 signature must be padded format (header 0x3x), got 0x{:02x}",
         header
     );
     assert_eq!(
@@ -417,20 +425,25 @@ fn falcon512_signature_is_ct_format() {
 }
 
 #[test]
-fn falcon1024_signature_is_ct_format() {
-    // FIPS 206 constant-time format has header byte 0x50 + logn.
-    // For Falcon-1024 (logn=10): header = 0x5A
+fn falcon1024_signature_is_padded_format() {
+    // falcon-rs 0.4.0 (c-fn-dsa) produces the fixed-size padded format:
+    // header byte 0x30 + logn (0x3A for Falcon-1024), zero-padded to 1280 bytes.
     let kp =
         FnDsaKeyPair::generate_deterministic(&FALCON1024_SEED, 10).expect("Falcon-1024 keygen");
     let sig = kp
-        .sign(b"ct format check", &DomainSeparation::None)
+        .sign(b"padded format check", &DomainSeparation::None)
         .expect("sign");
 
+    assert_eq!(
+        sig.to_bytes().len(),
+        1280,
+        "Falcon-1024 signature must be the fixed 1280-byte padded format"
+    );
     let header = sig.to_bytes()[0];
     assert_eq!(
         header >> 4,
-        0x5,
-        "Falcon-1024 signature must be CT format (header 0x5x), got 0x{:02x}",
+        0x3,
+        "Falcon-1024 signature must be padded format (header 0x3x), got 0x{:02x}",
         header
     );
     assert_eq!(

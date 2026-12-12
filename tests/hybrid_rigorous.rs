@@ -715,8 +715,8 @@ fn signature_size_invariants() {
     let sig = Ed25519Falcon1024::sign(&ed_sk, &f_sk, b"test");
     // Ed25519 sig is always 64 bytes
     assert_eq!(sig.ed25519_sig.to_bytes().len(), 64);
-    // Falcon-1024 sig is variable but bounded (CT format max 1577 bytes)
-    assert!(sig.falcon_sig.as_bytes().len() <= 1577);
+    // Falcon-1024 sig is fixed-size under falcon-rs 0.4.0 (padded format, 1280 bytes)
+    assert!(sig.falcon_sig.as_bytes().len() <= 1280);
 
     let (f_sk512, _f_pk512) = falcon512::generate_keypair(seed);
     let sig = Ed25519Falcon512::sign(&ed_sk, &f_sk512, b"test");

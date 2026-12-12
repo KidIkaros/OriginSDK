@@ -2,9 +2,15 @@
 
 //! Falcon-1024 (FN-DSA-1024) Digital Signature wrapper
 //!
-//! Falcon is a NIST-standardized post-quantum signature scheme (FIPS 206)
-//! based on NTRU lattices. This wrapper uses the `falcon-rs` crate which
-//! passes all NIST KAT vectors and has been security audited.
+//! Falcon (FN-DSA) is a NIST post-quantum signature scheme based on NTRU
+//! lattices; FIPS 206 is in draft and unpublished as of 2026-12 — cite the
+//! draft, not the number. This wrapper uses `falcon-rs` 0.4.0, a port of
+//! c-fn-dsa validated against the C reference API (every domain mode plus
+//! 200 randomized cases) and carrying the upstream three-pass review
+//! (algebraic, adversarial, supply-chain — 2026-11); that is a vendor
+//! review, not an independent audit. 0.4.0 is a format break vs the
+//! 0.2.x/0.3.x private-key encoding and ships mitigations for the published
+//! Falcon side-channel attack family.
 
 use crate::error::{CryptoError, Result};
 use crate::internal::zeroize::Zeroize;
@@ -17,19 +23,19 @@ const LOGN_1024: u32 = 10;
 pub mod sizes {
     /// Public key size (1793 bytes)
     pub const PUBLIC_KEY: usize = 1793;
-    /// Private key size (2305 bytes)
-    pub const PRIVATE_KEY: usize = 2305;
-    /// Maximum signature size (1577 bytes, constant-time format).
-    /// The CT format is 1577 bytes; NIST padded format is 1280 bytes.
-    /// We produce CT format for side-channel resistance; verify accepts all formats.
-    pub const SIGNATURE_MAX: usize = 1577;
+    /// Private key size (2369 bytes; c-fn-dsa compact encoding — was 2305 pre-0.4)
+    pub const PRIVATE_KEY: usize = 2369;
+    /// Signature size (fixed-size padded format, 1280 bytes, header 0x3A).
+    /// falcon-rs 0.4.0 produces exactly 1280 bytes; the pre-0.4
+    /// constant-time 1577-byte format is no longer produced or accepted.
+    pub const SIGNATURE_MAX: usize = 1280;
 }
 
 /// Falcon-1024 public key (1793 bytes)
 #[derive(Clone, PartialEq, Eq)]
 pub struct FalconPublicKey(pub(crate) Vec<u8>);
 
-/// Falcon-1024 private key (2305 bytes)
+/// Falcon-1024 private key (2369 bytes)
 #[derive(Clone)]
 pub struct FalconPrivateKey(pub(crate) Vec<u8>);
 
@@ -45,7 +51,7 @@ impl Drop for FalconPrivateKey {
     }
 }
 
-/// Falcon-1024 signature (variable length, max 1577 bytes CT format)
+/// Falcon-1024 signature (fixed 1280 bytes, padded format)
 #[derive(Clone)]
 pub struct FalconSignature(pub(crate) Vec<u8>);
 
@@ -146,6 +152,12 @@ impl std::fmt::Debug for FalconSignature {
 }
 
 /// Convert falcon-rs error to CryptoError.
+///
+/// `FalconError` is `#[non_exhaustive]` (0.4.0 added `FaultDetected`), so
+/// the match carries a wildcard arm. A detected fault means a freshly
+/// produced signature failed its own verification — upstream discards the
+/// signature rather than returning it; treat it as a security event, not a
+/// retryable error.
 fn map_falcon_err(e: FalconError) -> CryptoError {
     match e {
         FalconError::BadArgument => CryptoError::InvalidParameter("Falcon bad argument".into()),
@@ -154,6 +166,10 @@ fn map_falcon_err(e: FalconError) -> CryptoError {
         FalconError::RandomError => CryptoError::Pqc("Falcon RNG failure".into()),
         FalconError::SizeError => CryptoError::Pqc("Falcon buffer size error".into()),
         FalconError::InternalError => CryptoError::Pqc("Falcon internal error".into()),
+        FalconError::FaultDetected => CryptoError::Pqc(
+            "Falcon fault detected: signature self-verification failed — security event".into(),
+        ),
+        _ => CryptoError::Pqc("Falcon internal error".into()),
     }
 }
 
@@ -170,7 +186,9 @@ pub fn generate_keypair_from_seed(seed: &[u8; 32]) -> Result<(FalconPublicKey, F
 
 /// Sign a message using Falcon-1024 private key.
 ///
-/// Uses OS entropy for the signing nonce (standard FN-DSA behavior).
+/// falcon-rs 0.4.0 hedges every signature with 40 bytes of OS entropy and
+/// self-verifies it against the public key before returning (a failed
+/// self-check surfaces as `FaultDetected`, never as a signature).
 pub fn sign(message: &[u8], private_key: &FalconPrivateKey) -> Result<FalconSignature> {
     let kp = FnDsaKeyPair::from_private_key(&private_key.0)
         .map_err(|e| CryptoError::InvalidKey(format!("Invalid Falcon secret key: {:?}", e)))?;
@@ -228,12 +246,12 @@ mod tests {
 
     #[test]
     fn test_private_key_size() {
-        assert_eq!(FalconPrivateKey::size(), 2305);
+        assert_eq!(FalconPrivateKey::size(), 2369);
     }
 
     #[test]
     fn test_signature_max_size() {
-        assert_eq!(FalconSignature::max_size(), 1577);
+        assert_eq!(FalconSignature::max_size(), 1280);
     }
 
     #[test]

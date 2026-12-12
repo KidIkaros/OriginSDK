@@ -23,7 +23,7 @@ use crate::signing::hybrid::{Ed25519Falcon1024, Ed448Falcon1024};
 pub struct HybridSig {
     /// The Ed25519 signature (64 bytes).
     pub ed25519: [u8; 64],
-    /// The Falcon-1024 signature (variable, ≤ 1577 bytes).
+    /// The Falcon-1024 signature (fixed 1280 bytes under falcon-rs 0.4.0).
     pub falcon: Vec<u8>,
 }
 
@@ -98,7 +98,7 @@ impl HybridSig {
 pub struct HybridEd448Sig {
     /// The Ed448 signature (114 bytes).
     pub ed448: [u8; ED448_SIG_SIZE],
-    /// The Falcon-1024 signature (variable, ≤ 1577 bytes).
+    /// The Falcon-1024 signature (fixed 1280 bytes under falcon-rs 0.4.0).
     pub falcon: Vec<u8>,
 }
 

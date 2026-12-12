@@ -69,9 +69,9 @@ pub enum AlgorithmId {
     Ed25519 = 0x0401,
     /// Ed448 (via ed448-goldilocks)
     Ed448 = 0x0402,
-    /// Falcon-512 (via falcon-rs (FIPS 206))
+    /// Falcon-512 (via falcon-rs 0.4.0 — draft FIPS 206 / FN-DSA)
     Falcon512 = 0x0403,
-    /// Falcon-1024 (via falcon-rs (FIPS 206))
+    /// Falcon-1024 (via falcon-rs 0.4.0 — draft FIPS 206 / FN-DSA)
     Falcon1024 = 0x0404,
     /// SLH-DSA (SPHINCS+, FIPS 205 `Shake128f`)
     SlhDsa = 0x0405,

@@ -228,6 +228,13 @@ pub fn derive_signing_keys(seed: &[u8], domain: &str) -> Result<(Vec<u8>, Vec<u8
 ///
 /// Extracts the Falcon PK from the packed [SK|PK] bytes and
 /// derives the Ed25519 PK from the Ed25519 SK.
+///
+/// The packed form is the falcon-rs 0.4.0 encoding: exactly
+/// `sizes::PRIVATE_KEY + sizes::PUBLIC_KEY` bytes (2369 + 1793 = 4162).
+/// The blob carries no format version, so a packed blob produced under an
+/// older Falcon encoding is rejected by the exact-length check instead of
+/// being mis-split — re-derive it from the master seed, which is what the
+/// seed hierarchy exists for.
 pub fn derive_verifying_keys(
     ed25519_sk: &[u8],
     falcon_packed: &[u8],
@@ -241,11 +248,18 @@ pub fn derive_verifying_keys(
     let ed_public = ed_secret.verifying_key();
     let ed25519_pk = ed_public.to_bytes().to_vec();
 
-    // Falcon: extract PK from packed [SK|PK] bytes
-    // Falcon-1024: SK = 2305 bytes, PK = 1793 bytes
-    const FALCON_SK_SIZE: usize = 2305;
-    if falcon_packed.len() <= FALCON_SK_SIZE {
-        return Err("Packed Falcon bytes too short -- missing public key".to_string());
+    // Falcon: extract PK from packed [SK|PK] bytes.
+    // Falcon-1024 under falcon-rs 0.4.0: SK = 2369 bytes, PK = 1793 bytes.
+    const FALCON_SK_SIZE: usize = crate::pqc::falcon1024::sizes::PRIVATE_KEY;
+    const FALCON_PK_SIZE: usize = crate::pqc::falcon1024::sizes::PUBLIC_KEY;
+    if falcon_packed.len() != FALCON_SK_SIZE + FALCON_PK_SIZE {
+        return Err(format!(
+            "Packed Falcon bytes must be exactly {} bytes (SK {} + PK {}) under falcon-rs 0.4.0 -- got {}; re-derive from the master seed",
+            FALCON_SK_SIZE + FALCON_PK_SIZE,
+            FALCON_SK_SIZE,
+            FALCON_PK_SIZE,
+            falcon_packed.len()
+        ));
     }
     let falcon_pk = falcon_packed[FALCON_SK_SIZE..].to_vec();
 

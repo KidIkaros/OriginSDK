@@ -62,7 +62,7 @@ design is custom or weak.
 | Argon2id KDF | A | `argon2` crate (pinned) | — |
 | Ed25519 / X25519 | A | `ed25519-dalek` / `x25519-dalek` | — |
 | SHA-2 / SHA-3 / SHAKE | A | `sha2` / `sha3` crates | — |
-| Falcon-512/1024 | A | `falcon-rs` — widely reviewed implementation of the published Falcon design, upstream KATs pass | in-crate KAT verification blocked on unpublished ACVP vectors |
+| Falcon-512/1024 | A | `falcon-rs` 0.4.0 — port of c-fn-dsa (draft FIPS 206 / FN-DSA), validated against the C reference API (every domain mode + 200 randomized cases); upstream three-pass review (algebraic, adversarial, supply-chain — 2026-11) | vendor review, not an independent audit; 0.4.0 is a format break vs 0.2.x/0.3.x private keys and ships mitigations for the published Falcon SCA break family; ACVP vectors for the draft domain layer still unpublished |
 | secp256k1 arithmetic | A | `k256` — fiat-crypto, CT by construction | — |
 | NTRU Prime (sntrup761) | B | 100/100 design-team reference KAT byte-exact (`tests/ntru_prime_kat.rs`), CT review, timing tests, fuzz targets | custom implementation; expert review pending |
 | Native ChaCha20 / Poly1305 | B | RFC 8439 test vectors in-crate | custom implementation of a standard algorithm |

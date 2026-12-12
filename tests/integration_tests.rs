@@ -123,7 +123,7 @@ fn test_falcon512_public_key_from_bytes_rejects_wrong_length() {
 fn test_falcon512_private_key_from_bytes_rejects_wrong_length() {
     use origin_crypto_sdk::pqc::falcon512::Falcon512PrivateKey;
     assert!(Falcon512PrivateKey::from_bytes(&[0u8; 100]).is_err());
-    assert!(Falcon512PrivateKey::from_bytes(&[0u8; 1281]).is_ok());
+    assert!(Falcon512PrivateKey::from_bytes(&[0u8; 1345]).is_ok());
 }
 
 #[test]

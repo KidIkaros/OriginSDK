@@ -8,7 +8,8 @@
 //!   Standardized in TLS 1.3 (RFC 8446) and DNSSEC (RFC 8080).
 //! - [curve41417] — Curve41417 (Daniel J. Bernstein). 414-bit prime.
 //!   Used in X41417 and other protocols.
-//! - [falcon1024], [falcon512] — Falcon lattice signatures (FIPS 206).
+//! - [falcon1024], [falcon512] — Falcon lattice signatures (draft FIPS 206 /
+//!   FN-DSA, via falcon-rs 0.4.0 — a port of c-fn-dsa).
 //! - [ntru_prime] — NTRU Prime KEM.
 //! - \[slhdsa\] (feature `slh-dsa`) — Stateless hash-based signatures (FIPS 205).
 //!

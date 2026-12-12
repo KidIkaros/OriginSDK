@@ -2,14 +2,18 @@
 
 //! Falcon-512 (FN-DSA-512) signing wrapper.
 //!
-//! Provides Falcon-512 signing via the `falcon-rs` crate (NIST FIPS 206).
-//! Wraps the FN-DSA API with Origin's type system.
+//! Provides Falcon-512 signing via `falcon-rs` 0.4.0 — a port of c-fn-dsa,
+//! the reference implementation of draft FIPS 206 (FN-DSA). FIPS 206 is
+//! unpublished as of 2026-12; cite the draft, not the number. 0.4.0 is a
+//! format break vs the 0.2.x/0.3.x private-key encoding and ships
+//! mitigations for the published Falcon side-channel attack family.
 //!
-//! ## Sizes (Falcon-512 / FN-DSA-512)
+//! ## Sizes (Falcon-512 / FN-DSA-512, falcon-rs 0.4.0)
 //!
 //! - Public key: 897 bytes
-//! - Secret key: 1281 bytes
-//! - Max signature: 809 bytes (constant-time format; NIST padded = 666 bytes)
+//! - Secret key: 1345 bytes (c-fn-dsa compact encoding; was 1281 pre-0.4)
+//! - Signature: 666 bytes, fixed-size padded format (header 0x39); the
+//!   constant-time 809-byte format is no longer produced
 
 use crate::error::{CryptoError, Result};
 use crate::internal::zeroize::Zeroize;
@@ -18,10 +22,10 @@ use falcon::safe_api::{DomainSeparation, FalconError, FnDsaKeyPair, FnDsaSignatu
 /// FN-DSA logn parameter for Falcon-512.
 const LOGN_512: u32 = 9;
 
-/// Maximum Falcon-512 signature length (constant-time format).
-/// The CT format is 809 bytes; NIST padded format is 666 bytes.
-/// We produce CT format for side-channel resistance; verify accepts all formats.
-pub const MAX_SIGNATURE_LEN: usize = 809;
+/// Falcon-512 signature length (fixed-size padded format, header 0x39).
+/// falcon-rs 0.4.0 produces exactly 666 bytes; the pre-0.4 constant-time
+/// 809-byte format is no longer produced or accepted.
+pub const MAX_SIGNATURE_LEN: usize = 666;
 
 /// Falcon-512 public key.
 #[derive(Clone, Debug)]
@@ -53,9 +57,9 @@ pub struct Falcon512PrivateKey {
 }
 
 impl Falcon512PrivateKey {
-    /// Create from raw bytes, validating the expected length (1281 bytes).
+    /// Create from raw bytes, validating the expected length (1345 bytes).
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
-        const SK_LEN: usize = 1281;
+        const SK_LEN: usize = 1345;
         if bytes.len() != SK_LEN {
             return Err(CryptoError::InvalidKeyLength {
                 algorithm: "Falcon-512",
@@ -116,6 +120,12 @@ impl Falcon512Signature {
 }
 
 /// Convert falcon-rs error to CryptoError.
+///
+/// `FalconError` is `#[non_exhaustive]` (0.4.0 added `FaultDetected`), so
+/// the match carries a wildcard arm. A detected fault means a freshly
+/// produced signature failed its own verification — upstream discards the
+/// signature rather than returning it; treat it as a security event, not a
+/// retryable error.
 fn map_falcon_err(e: FalconError) -> CryptoError {
     match e {
         FalconError::BadArgument => CryptoError::InvalidParameter("Falcon bad argument".into()),
@@ -124,6 +134,10 @@ fn map_falcon_err(e: FalconError) -> CryptoError {
         FalconError::RandomError => CryptoError::Pqc("Falcon RNG failure".into()),
         FalconError::SizeError => CryptoError::Pqc("Falcon buffer size error".into()),
         FalconError::InternalError => CryptoError::Pqc("Falcon internal error".into()),
+        FalconError::FaultDetected => CryptoError::Pqc(
+            "Falcon fault detected: signature self-verification failed — security event".into(),
+        ),
+        _ => CryptoError::Pqc("Falcon internal error".into()),
     }
 }
 
@@ -141,7 +155,9 @@ pub fn generate_keypair(seed: [u8; 32]) -> (Falcon512PrivateKey, Falcon512Public
 
 /// Sign a message with a Falcon-512 private key.
 ///
-/// Uses OS entropy for the signing nonce (standard FN-DSA behavior).
+/// falcon-rs 0.4.0 hedges every signature with 40 bytes of OS entropy and
+/// self-verifies it against the public key before returning (a failed
+/// self-check surfaces as `FaultDetected`, never as a signature).
 pub fn sign(message: &[u8], sk: &Falcon512PrivateKey) -> Result<Falcon512Signature> {
     let kp = FnDsaKeyPair::from_private_key(&sk.sk)
         .map_err(|e| CryptoError::InvalidKey(format!("Invalid Falcon-512 secret key: {:?}", e)))?;
@@ -224,10 +240,10 @@ mod tests {
         let seed = [42u8; 32];
         let (sk, _) = generate_keypair(seed);
         let sig = sign(b"test", &sk).unwrap();
-        assert!(
-            sig.0.len() <= MAX_SIGNATURE_LEN,
-            "Signature too large: {}",
-            sig.0.len()
+        assert_eq!(
+            sig.0.len(),
+            MAX_SIGNATURE_LEN,
+            "falcon-rs 0.4.0 produces the fixed 666-byte padded format"
         );
     }
 
@@ -236,7 +252,7 @@ mod tests {
         let seed = [42u8; 32];
         let (sk, pk) = generate_keypair(seed);
         assert_eq!(pk.0.len(), 897, "Public key must be 897 bytes");
-        assert_eq!(sk.as_bytes().len(), 1281, "Private key must be 1281 bytes");
+        assert_eq!(sk.as_bytes().len(), 1345, "Private key must be 1345 bytes");
     }
 }
 
@@ -264,10 +280,10 @@ mod coverage_tests {
 
     #[test]
     fn private_key_length_validation_and_clone_debug() {
-        assert!(Falcon512PrivateKey::from_bytes(&[0u8; 1280]).is_err());
-        assert!(Falcon512PrivateKey::from_bytes(&[0u8; 1282]).is_err());
-        let sk = Falcon512PrivateKey::from_bytes(&[9u8; 1281]).expect("len");
-        assert_eq!(sk.as_bytes().len(), 1281);
+        assert!(Falcon512PrivateKey::from_bytes(&[0u8; 1344]).is_err());
+        assert!(Falcon512PrivateKey::from_bytes(&[0u8; 1346]).is_err());
+        let sk = Falcon512PrivateKey::from_bytes(&[9u8; 1345]).expect("len");
+        assert_eq!(sk.as_bytes().len(), 1345);
         let sk2 = sk.clone();
         assert_eq!(sk.as_bytes(), sk2.as_bytes());
         assert!(format!("{sk:?}").contains("REDACTED"));
@@ -291,7 +307,7 @@ mod coverage_tests {
         );
         assert_eq!(sk1.as_bytes(), sk2.as_bytes());
         let sig = sign(b"message", &sk1).expect("sign");
-        assert!(sig.0.len() <= MAX_SIGNATURE_LEN);
+        assert_eq!(sig.0.len(), MAX_SIGNATURE_LEN);
         assert!(verify(b"message", &sig, &pk1));
         assert!(!verify(b"other", &sig, &pk1), "wrong message must reject");
         let (_, pk_other) = generate_keypair([43u8; 32]);

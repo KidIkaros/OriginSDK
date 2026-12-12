@@ -63,7 +63,10 @@ fn game_1_key_commitment() {
     // encryption): the tag is still a keyed hash of the full context.
     let ct_a_empty = enc(&KEY_A, &NONCE_A, AD_A, b"");
     let ct_b_empty = enc(&KEY_B, &NONCE_A, AD_A, b"");
-    assert_ne!(ct_a_empty, ct_b_empty, "CMT-1: empty-plaintext edge must also bind the key");
+    assert_ne!(
+        ct_a_empty, ct_b_empty,
+        "CMT-1: empty-plaintext edge must also bind the key"
+    );
 }
 
 /// CMT-2 — key + nonce commitment.
@@ -75,7 +78,10 @@ fn game_1_key_commitment() {
 fn game_2_nonce_binding() {
     let ct_a = enc(&KEY_A, &NONCE_A, AD_A, MSG_A);
     let ct_nonce_b = enc(&KEY_A, &NONCE_B, AD_A, MSG_A);
-    assert_ne!(ct_a, ct_nonce_b, "CMT-2: nonce substitution must change the artifact");
+    assert_ne!(
+        ct_a, ct_nonce_b,
+        "CMT-2: nonce substitution must change the artifact"
+    );
 
     // Same key, same everything except nonce: opening under the wrong
     // nonce fails (the tag is bound to the nonce).
@@ -91,7 +97,10 @@ fn game_2_nonce_binding() {
 fn game_3_ad_binding() {
     let ct_a = enc(&KEY_A, &NONCE_A, AD_A, MSG_A);
     let ct_ad_b = enc(&KEY_A, &NONCE_A, AD_B, MSG_A);
-    assert_ne!(ct_a, ct_ad_b, "CMT-3: AD substitution must change the artifact");
+    assert_ne!(
+        ct_a, ct_ad_b,
+        "CMT-3: AD substitution must change the artifact"
+    );
 
     assert!(ChaCha20Blake3::decrypt(&KEY_A, &NONCE_A, &ct_a, AD_B).is_err());
     assert!(ChaCha20Blake3::decrypt(&KEY_A, &NONCE_A, &ct_ad_b, AD_A).is_err());
@@ -112,7 +121,10 @@ fn game_4_full_context_commitment() {
         ("msg", enc(&KEY_A, &NONCE_A, AD_A, MSG_B)),
     ];
     for (name, v) in &variants {
-        assert_ne!(base, *v, "CMT-4: {name} substitution must change the artifact");
+        assert_ne!(
+            base, *v,
+            "CMT-4: {name} substitution must change the artifact"
+        );
     }
 
     // Pairwise distinct across the full grid of tried tuples.

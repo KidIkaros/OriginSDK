@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! HQC-128 (FIPS 207) code-based key encapsulation.
+//! HQC-128 code-based key encapsulation — HQC v5.0.0 specification
+//! (2026-10-12 revision), selected by NIST per IR 8545; FIPS 207 is
+//! forthcoming and unpublished as of 2026-12, so cite the specification,
+//! not the standard number.
 //!
 //! SDK wrapper over the pure-Rust, `no_std` RustCrypto `hqc-kem` crate
 //! (quasi-cyclic Reed-Solomon + Reed-Muller concatenated codes).

@@ -131,7 +131,7 @@
 //! | Feature      | Enables                                                          | Default |
 //! |--------------|------------------------------------------------------------------|---------|
 //! | `parallel`   | Rayon-based parallel processing                                  | **yes** |
-//! | `hqc`        | `HQC-128` code-based KEM (FIPS 207) and Suite `0x0004` hybrid    | no      |
+//! | `hqc`        | `HQC-128` code-based KEM (HQC v5.0.0 spec; FIPS 207 forthcoming) and Suite `0x0004` hybrid | no |
 //! | `ml-kem`     | `ML-KEM-768` lattice KEM (FIPS 203) and Suites `0x0002`/`0x0003` | no      |
 //! | `slh-dsa`    | `SLH-DSA` / SPHINCS+ hash-based signatures (FIPS 205)            | no      |
 //! | `wasm`       | Browser `crypto.getRandomValues` entropy (`wasm32-unknown-unknown`) | no   |

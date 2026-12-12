@@ -132,7 +132,7 @@ pub enum AlgorithmId {
     X25519MlKem768 = 0x0605,
     /// Tri-hybrid KEM: X25519 + sntrup761 + ML-KEM-768
     X25519NtruPrimeMlKem768 = 0x0606,
-    /// HQC-128 (FIPS 207 code-based KEM, via `hqc-kem`)
+    /// HQC-128 (code-based KEM via `hqc-kem`; HQC v5.0.0 spec, NIST IR 8545 selection — FIPS 207 forthcoming)
     Hqc128 = 0x0607,
     /// Tri-hybrid post-lattice KEM: X25519 + sntrup761 + HQC-128 (Suite 0x0004)
     X25519NtruPrimeHqc128 = 0x0608,

@@ -61,7 +61,7 @@ faest = { version = "0.3.0", optional = true, default-features = false, features
 # rand 0.8 (rand_core 0.6) line the rest of the SDK uses. Only pulled by `faest`.
 rand_core_010 = { package = "rand_core", version = "0.10", optional = true, default-features = false }
 ml-kem = { version = "=0.3.2", optional = true, features = ["zeroize", "getrandom"] }  # pinned: FIPS 203 KEM, masked NTT (RustCrypto), validated in Signet
-hqc-kem = { version = "=0.1.0-rc.0", optional = true, default-features = false, features = ["kgen", "ecap", "dcap"] }  # pinned: FIPS 207 code-based KEM (HQC-128), non-lattice PQ diversity
+hqc-kem = { version = "=0.1.0-rc.2", optional = true, default-features = false, features = ["kgen", "ecap", "dcap"] }  # pinned: HQC-128 code-based KEM — HQC v5.0.0 specification (2026-10-12 revision), selected per NIST IR 8545; FIPS 207 forthcoming (unpublished as of 2026-12). rc.2 tracks the official reference at 161cd4f (post-v5.0.0 sampling update), 100 KATs/level
 
 # Compression
 flate2 = "1.0"
@@ -110,7 +110,7 @@ pqc-simd = []    # Placeholder: SIMD acceleration for NTRU Prime
 slh-dsa = ["dep:slh-dsa"]    # FIPS 205 hash-based signatures (SPHINCS+)
 faest = ["dep:faest", "dep:rand_core_010"]    # EXPERIMENTAL Tier C: FAEST VOLE-in-the-head (unstandardized, unaudited)
 ml-kem = ["dep:ml-kem"]      # FIPS 203 lattice KEM (Kyber) — hybrid-KEM counterpart to ntru_prime
-hqc = ["dep:hqc-kem"]        # FIPS 207 code-based KEM (HQC-128) — non-lattice PQ diversity
+hqc = ["dep:hqc-kem"]        # HQC-128 code-based KEM (HQC v5.0.0 spec, NIST IR 8545 selection; FIPS 207 forthcoming) — non-lattice PQ diversity
 test-utils = []    # Deterministic seeds, keys, and proptest strategies for downstream tests
 # NTRU Prime SHAKE hashing experiments (not NIST-compatible, for benchmarking only):
 ntru-shake128 = []  # Use SHAKE128 for KEM hashing instead of SHA-2-512

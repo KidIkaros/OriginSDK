@@ -233,7 +233,7 @@ jobs:
   coverage-full:
     name: Coverage (full scope, informational)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -258,8 +258,11 @@ jobs:
         # --timeout is PER TEST BINARY (kill at exactly spawn+timeout): the
         # instrumented ed448_slhdsa_hybrid binary legitimately needs ~900s on
         # slower 4-core runners — observed killed at spawn+900 while tests
-        # were still progressing — so 1800 gives real headroom. The 45-minute
-        # job cap still bounds the whole run.
+        # were still progressing — so 1800 gives real headroom. The job cap
+        # still bounds the whole run — raised 45 → 75 after the 45-min cap
+        # was already failing at 41m44s on 17c776f (pre-v0.19.0) and the
+        # v0.19.0 batch added instrumented golden-hybrid-signature load on
+        # top of the still-dominant ed448_slhdsa_hybrid binary.
         run: |
           cargo tarpaulin \
             --features slh-dsa,pqc-simd,test-utils,atomguard,faest \

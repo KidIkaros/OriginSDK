@@ -892,7 +892,7 @@ fn benchmark_slhdsa_cat35(c: &mut Criterion) {
     group.bench_function("slhdsa-256f-keygen", |b| {
         b.iter(|| slhdsa::generate_keypair_256f_from_seed(black_box(&seed)).unwrap())
     });
-    let (_, sk256f) = slhdsa::generate_keypair_256f_from_seed(&seed).unwrap();
+    let (pk256f, sk256f) = slhdsa::generate_keypair_256f_from_seed(&seed).unwrap();
     // 256f signing is ~0.6 s — reduced sampling.
     group.sample_size(30);
     group.measurement_time(Duration::from_secs(10));

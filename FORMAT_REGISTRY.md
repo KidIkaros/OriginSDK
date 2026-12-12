@@ -179,6 +179,23 @@ versioning policy, and tracks validation coverage.
   corrupted at the same byte offset
 - **Ownership:** SDK-owned
 
+### 8b. Zero-Lattice Hybrid Signature (`signing/hybrid/constructions.rs`)
+
+**Layout (deterministic-mode serialization):** `ed448_sig (114 B) ‖ slh_dsa_sig (N B)` — fixed size per construction, no length prefix.
+
+| Construction | Total size | AlgorithmId |
+|---|---|---|
+| `Ed448SlhDsa128s` | 7,970 B (114 + 7,856) | `0x0507` |
+| `Ed448SlhDsa128f` | 17,202 B (114 + 17,088) | `0x0508` |
+| `Ed448SlhDsa192s` | 16,338 B (114 + 16,224) | `0x050B` |
+| `Ed448SlhDsa192f` | 35,778 B (114 + 35,664) | `0x050C` |
+| `Ed448SlhDsa256s` | 29,906 B (114 + 29,792) | `0x050D` |
+| `Ed448SlhDsa256f` | 49,970 B (114 + 49,856) | `0x050E` |
+
+- **Versioning-policy deviation (documented, deliberate):** this is not a self-describing container format — it carries no magic/version fields. The construction type and its fixed size are bound by the envelope's `AlgorithmId` layer, so a standalone blob is not self-describing; consumers must pair it with the algorithm id. `from_bytes` refuses any length other than the construction's fixed size.
+- **Validation:** SHA3-256 digests of the deterministic-mode serialization for all six constructions are pinned in `tests/format_golden_vectors.rs` (`zero_lattice_hybrid_wire_golden`; regenerate via the `print_vectors` ignored test with `--features slh-dsa`).
+- **Ownership:** SDK-owned.
+
 ## Tools-Owned Formats
 
 ### 9. ORGN Envelope (`origin-common/src/envelope.rs`)
@@ -307,6 +324,7 @@ format registry. They are listed for completeness:
 | Ed448 | N/A | N/A | ✅ | ✅ | ✅ | ✅ | ✅ (format_golden_vectors) |
 | Ed41417 | N/A | N/A | ✅ | ✅ | ✅ | ✅ | ✅ (format_golden_vectors) |
 | Reed-Solomon | N/A | N/A | ✅ | ❌ | ✅ | ✅ | ✅ (format_golden_vectors) |
+| Zero-lattice hybrid sig | ❌ (envelope-bound) | ❌ (algorithm-id-bound) | ✅ (fixed size) | ✅ (fixed) | ✅ | ✅ | ✅ (format_golden_vectors, `slh-dsa`) |
 | ORGN Envelope | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Identity Blob | ✅ (ORGB) | ✅ (ORGB) | ✅ | ✅ (1 MiB boundary) | ✅ | ✅ | ✅ (SDK v2) |
 | SEAL Envelope | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (origin-seal api.rs) |

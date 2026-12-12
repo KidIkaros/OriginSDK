@@ -17,6 +17,18 @@ use origin_crypto_sdk::pqc::{curve41417::ed41417, ed448, falcon1024, falcon512};
 use origin_crypto_sdk::recovery::unicode_cipher::{encode_phrase, PhraseLength, UnicodeWordlist};
 use sha3::{Digest, Sha3_256};
 
+#[cfg(feature = "slh-dsa")]
+use origin_crypto_sdk::pqc::slhdsa::{
+    generate_keypair_128s_from_seed, generate_keypair_192f_from_seed,
+    generate_keypair_192s_from_seed, generate_keypair_256f_from_seed,
+    generate_keypair_256s_from_seed, generate_keypair_from_seed,
+};
+#[cfg(feature = "slh-dsa")]
+use origin_crypto_sdk::signing::hybrid::{
+    Ed448SlhDsa128f, Ed448SlhDsa128s, Ed448SlhDsa192f, Ed448SlhDsa192s, Ed448SlhDsa256f,
+    Ed448SlhDsa256s,
+};
+
 fn sha3_hex(data: &[u8]) -> String {
     let mut h = Sha3_256::new();
     h.update(data);
@@ -62,6 +74,52 @@ fn print_vectors() {
     let rs = ReedSolomonCodec::new(4, 2);
     let enc = rs.encode(b"golden-rs-input!").unwrap();
     eprintln!("RS_ENC={}", hex::encode(&enc));
+
+    // Zero-lattice hybrid wire forms (ed448_sig ‖ slh_sig), deterministic mode.
+    #[cfg(feature = "slh-dsa")]
+    {
+        let mut ed_bytes = [0u8; 57];
+        for (i, b) in ed_bytes.iter_mut().enumerate() {
+            *b = 0x61 ^ (i as u8);
+        }
+        let ed_sk = ed448::SigningKey::from_bytes(&ed_bytes).unwrap();
+
+        let (_, sk) = generate_keypair_from_seed(&[0x21; 32]).unwrap();
+        eprintln!(
+            "HYB128F={}",
+            sha3_hex(&Ed448SlhDsa128f::sign(&ed_sk, &sk, b"golden").to_bytes())
+        );
+
+        let (_, sk) = generate_keypair_128s_from_seed(&[0x22; 32]).unwrap();
+        eprintln!(
+            "HYB128S={}",
+            sha3_hex(&Ed448SlhDsa128s::sign(&ed_sk, &sk, b"golden").to_bytes())
+        );
+
+        let (_, sk) = generate_keypair_192s_from_seed(&[0x23; 32]).unwrap();
+        eprintln!(
+            "HYB192S={}",
+            sha3_hex(&Ed448SlhDsa192s::sign(&ed_sk, &sk, b"golden").to_bytes())
+        );
+
+        let (_, sk) = generate_keypair_192f_from_seed(&[0x24; 32]).unwrap();
+        eprintln!(
+            "HYB192F={}",
+            sha3_hex(&Ed448SlhDsa192f::sign(&ed_sk, &sk, b"golden").to_bytes())
+        );
+
+        let (_, sk) = generate_keypair_256s_from_seed(&[0x25; 32]).unwrap();
+        eprintln!(
+            "HYB256S={}",
+            sha3_hex(&Ed448SlhDsa256s::sign(&ed_sk, &sk, b"golden").to_bytes())
+        );
+
+        let (_, sk) = generate_keypair_256f_from_seed(&[0x26; 32]).unwrap();
+        eprintln!(
+            "HYB256F={}",
+            sha3_hex(&Ed448SlhDsa256f::sign(&ed_sk, &sk, b"golden").to_bytes())
+        );
+    }
 }
 
 // ============================================================================
@@ -180,4 +238,90 @@ fn reed_solomon_encode_golden() {
     let enc = rs.encode(b"golden-rs-input!").unwrap();
     assert_eq!(hex::encode(&enc), RS_ENC, "RS encoding drifted");
     assert_eq!(rs.decode(&enc).unwrap(), b"golden-rs-input!");
+}
+
+// ============================================================================
+// Zero-lattice hybrid wire golden vectors (feature `slh-dsa`)
+//
+// Pins the deterministic-mode serialization of all six zero-lattice hybrid
+// constructions (ed448_sig ‖ slh_sig, fixed size per construction).
+// Regenerate with:
+//   cargo test --features slh-dsa --test format_golden_vectors print_vectors -- --ignored --nocapture
+// ============================================================================
+
+#[cfg(feature = "slh-dsa")]
+const HYB_SLHDSA_128F_SHA3: &str =
+    "ea55021d6cbd456a84d2d94f099d369f34687d9339628b148ea4e169c2ee34dc";
+#[cfg(feature = "slh-dsa")]
+const HYB_SLHDSA_128S_SHA3: &str =
+    "84d2b4211d1ddec3b9972ed1d7837ffd6c88958d0d48f5fb2b5d69574f6c72b6";
+#[cfg(feature = "slh-dsa")]
+const HYB_SLHDSA_192S_SHA3: &str =
+    "4cfa12f0dc8473848a42b8ad00cbd76b0dd7549d217fbfab4313920d1017380b";
+#[cfg(feature = "slh-dsa")]
+const HYB_SLHDSA_192F_SHA3: &str =
+    "ed8d662e0c543a17be2e87d6c08d9fd56d71f14fa330e919a443e59064171074";
+#[cfg(feature = "slh-dsa")]
+const HYB_SLHDSA_256S_SHA3: &str =
+    "6f0ce7fd6c06ff691ca36bd7b40406005ff4a4e93f2c381c78a1c8dc5f339d85";
+#[cfg(feature = "slh-dsa")]
+const HYB_SLHDSA_256F_SHA3: &str =
+    "3f81aefa20aa60da2bc0613776cbd80893df64788ef4835b80f94b886e075832";
+
+#[cfg(feature = "slh-dsa")]
+#[test]
+fn zero_lattice_hybrid_wire_golden() {
+    let mut ed_bytes = [0u8; 57];
+    for (i, b) in ed_bytes.iter_mut().enumerate() {
+        *b = 0x61 ^ (i as u8);
+    }
+    let ed_sk = ed448::SigningKey::from_bytes(&ed_bytes).unwrap();
+
+    // Ed448SlhDsa128f
+    let (_, sk) = generate_keypair_from_seed(&[0x21; 32]).unwrap();
+    assert_eq!(
+        sha3_hex(&Ed448SlhDsa128f::sign(&ed_sk, &sk, b"golden").to_bytes()),
+        HYB_SLHDSA_128F_SHA3,
+        "Ed448SlhDsa128f wire drifted"
+    );
+
+    // Ed448SlhDsa128s
+    let (_, sk) = generate_keypair_128s_from_seed(&[0x22; 32]).unwrap();
+    assert_eq!(
+        sha3_hex(&Ed448SlhDsa128s::sign(&ed_sk, &sk, b"golden").to_bytes()),
+        HYB_SLHDSA_128S_SHA3,
+        "Ed448SlhDsa128s wire drifted"
+    );
+
+    // Ed448SlhDsa192s
+    let (_, sk) = generate_keypair_192s_from_seed(&[0x23; 32]).unwrap();
+    assert_eq!(
+        sha3_hex(&Ed448SlhDsa192s::sign(&ed_sk, &sk, b"golden").to_bytes()),
+        HYB_SLHDSA_192S_SHA3,
+        "Ed448SlhDsa192s wire drifted"
+    );
+
+    // Ed448SlhDsa192f
+    let (_, sk) = generate_keypair_192f_from_seed(&[0x24; 32]).unwrap();
+    assert_eq!(
+        sha3_hex(&Ed448SlhDsa192f::sign(&ed_sk, &sk, b"golden").to_bytes()),
+        HYB_SLHDSA_192F_SHA3,
+        "Ed448SlhDsa192f wire drifted"
+    );
+
+    // Ed448SlhDsa256s
+    let (_, sk) = generate_keypair_256s_from_seed(&[0x25; 32]).unwrap();
+    assert_eq!(
+        sha3_hex(&Ed448SlhDsa256s::sign(&ed_sk, &sk, b"golden").to_bytes()),
+        HYB_SLHDSA_256S_SHA3,
+        "Ed448SlhDsa256s wire drifted"
+    );
+
+    // Ed448SlhDsa256f
+    let (_, sk) = generate_keypair_256f_from_seed(&[0x26; 32]).unwrap();
+    assert_eq!(
+        sha3_hex(&Ed448SlhDsa256f::sign(&ed_sk, &sk, b"golden").to_bytes()),
+        HYB_SLHDSA_256F_SHA3,
+        "Ed448SlhDsa256f wire drifted"
+    );
 }

@@ -2,7 +2,7 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
-## [Unreleased]
+## [0.18.0] — 2026-12-11
 
 ### Added — SLH-DSA-SHAKE category-3/5 parameter sets + zero-lattice hybrid escalation (feature `slh-dsa`)
 
@@ -10,6 +10,7 @@ All notable changes to origin-crypto-sdk will be documented in this file.
 - **`Ed448SlhDsa192s` / `Ed448SlhDsa192f` / `Ed448SlhDsa256s` / `Ed448SlhDsa256f` hybrids (`signing/hybrid/constructions.rs`):** mirror `Ed448SlhDsa128s/f` — AND-composition, H-1 cross-context replay resistance via per-set domain strings, deterministic + hedged modes, fixed-size wire serialization with wrong-length refusal.
 - **`AlgorithmId` additions (`0x0408`–`0x040B`, `0x050B`–`0x050E`):** wired through the name/primitive/hybrid/security-level classifiers; standalone category-3 ranks 250 (with Falcon-1024), category-5 ranks 300 (above every lattice standalone set); hybrid category-3 ranks 450, category-5 ranks 500 (top of the signature ladder). CBOM inventory 49 → 57 algorithm assets (`cbom.json` regenerated).
 - **Tests:** `tests/slhdsa_signing.rs` +11 (per-set deterministic keygen, roundtrip, tamper/wrong-key rejection, hedged distinctness, FIPS 205 Table 2 size pins); `tests/ed448_slhdsa_hybrid.rs` +12 (roundtrip, single-leg rejection, replay resistance, hedged mode, serialization roundtrip, 192s↔192f↔256s non-interoperability).
+- **Review-gate completion (independent review, 2026-12-11):** the hybrid suite now mirrors the full 128s contract across all four new sets (+9 tests — per-set single-leg forgery rejection, H-1 replay resistance, hedged mode, serialization roundtrip; suite 41/41 green); crate-root (`src/lib.rs`) and research-note surface descriptions synced to the extended family. Test-only and doc-only; no behavior change.
 
 ## [0.17.0] — 2026-12-11
 

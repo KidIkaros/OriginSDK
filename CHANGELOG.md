@@ -2,7 +2,7 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
-## [Unreleased]
+## [0.19.0] — 2026-12-12
 
 ### Changed — dependency security bumps (note 32 immediate fixes #1–#2)
 

@@ -77,7 +77,7 @@ const SECTIONS: Section[] = [
   {
     id: "abstract", label: "Abstract", heading: "Abstract", experiments: [],
     paras: [
-      "OriginSDK is a hybrid-first cryptographic library in Rust (v0.18.0, Apache-2.0, MSRV 1.95). Every recommended suite composes a classical and a post-quantum primitive, so the suite holds if either assumption survives: Ed25519 + Falcon-1024 for signatures, X25519 + sntrup761 for key establishment, ChaCha20-BLAKE3 for committing AEAD.",
+      "OriginSDK is a hybrid-first cryptographic library in Rust (v0.19.0, Apache-2.0, MSRV 1.95). Every recommended suite composes a classical and a post-quantum primitive, so the suite holds if either assumption survives: Ed25519 + Falcon-1024 for signatures, X25519 + sntrup761 for key establishment, ChaCha20-BLAKE3 for committing AEAD.",
       "Assurance is published as evidence tiers, not blanket claims: A — externally validated upstream; B — custom implementation, byte-exact against independent reference vectors; C — custom construction, internal evidence only, external review pending. A CycloneDX 1.6 CBOM inventories every algorithm asset (Appendix A).",
       "This interactive paper presents the construction (§2), the evidence model (§3), performance (§4) and reproducibility (§5). Experiments E1–E4 execute the SDK's own example binaries from the release build — no reimplementation, no mocked output. Navigate the outline with the arrow keys, jump with 1–6, run experiments with r, quit with q.",
     ],

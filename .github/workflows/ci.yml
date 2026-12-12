@@ -58,6 +58,9 @@ jobs:
       - run: cargo test --test cpace
       - run: cargo test --test atomguard_provenance --features atomguard
       - run: cargo test --test format_golden_vectors
+      # CMT-1..CMT-4 commitment games (note 32 immediate fix #3): structural
+      # binding evidence for the committing AEAD — fast and featureless.
+      - run: cargo test --test aead_commitment
       - run: cargo test --test hybrid_rigorous -- --test-threads=2
       - run: cargo test --test recovery_phrase_v2
       - run: cargo test --test x25519_key_agreement

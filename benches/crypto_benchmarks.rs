@@ -813,6 +813,125 @@ fn benchmark_zero_lattice(c: &mut Criterion) {
     group.finish();
 }
 
+fn benchmark_slhdsa_cat35(c: &mut Criterion) {
+    use origin_crypto_sdk::signing::hybrid::{Ed448SlhDsa192f, Ed448SlhDsa256s};
+    use std::time::Duration;
+
+    let mut group = c.benchmark_group("slhdsa-cat35");
+    let seed = [0x51u8; 32];
+    let message = b"category 3/5 SLH-DSA benchmark message";
+
+    // ── Ed448 leg (shared by the hybrid benches) ──
+    let mut ed_bytes = [0u8; 57];
+    for (i, b) in ed_bytes.iter_mut().enumerate() {
+        *b = 0x51 ^ (i as u8);
+    }
+    let ed_sk = Ed448Signer::from_bytes(&ed_bytes).unwrap();
+
+    // ── Category 3: SLH-DSA-SHAKE-192s ──
+    group.bench_function("slhdsa-192s-keygen", |b| {
+        b.iter(|| slhdsa::generate_keypair_192s_from_seed(black_box(&seed)).unwrap())
+    });
+    let (pk192s, sk192s) = slhdsa::generate_keypair_192s_from_seed(&seed).unwrap();
+    // 192s signing is multi-second in pure Rust — minimum sample size.
+    group.sample_size(10);
+    group.measurement_time(Duration::from_secs(30));
+    group.bench_function("slhdsa-192s-sign", |b| {
+        b.iter(|| slhdsa::sign_192s(black_box(message), black_box(&sk192s)).unwrap())
+    });
+    let sig192s = slhdsa::sign_192s(message, &sk192s).unwrap();
+    group.sample_size(50);
+    group.measurement_time(Duration::from_secs(10));
+    group.bench_function("slhdsa-192s-verify", |b| {
+        b.iter(|| {
+            slhdsa::verify_192s(black_box(message), black_box(&sig192s), black_box(&pk192s)).is_ok()
+        })
+    });
+
+    // ── Category 3: SLH-DSA-SHAKE-192f ──
+    group.bench_function("slhdsa-192f-keygen", |b| {
+        b.iter(|| slhdsa::generate_keypair_192f_from_seed(black_box(&seed)).unwrap())
+    });
+    let (pk192f, sk192f) = slhdsa::generate_keypair_192f_from_seed(&seed).unwrap();
+    // 192f signing is ~0.3 s — reduced sampling.
+    group.sample_size(30);
+    group.measurement_time(Duration::from_secs(10));
+    group.bench_function("slhdsa-192f-sign", |b| {
+        b.iter(|| slhdsa::sign_192f(black_box(message), black_box(&sk192f)).unwrap())
+    });
+    let sig192f = slhdsa::sign_192f(message, &sk192f).unwrap();
+    group.sample_size(50);
+    group.measurement_time(Duration::from_secs(10));
+    group.bench_function("slhdsa-192f-verify", |b| {
+        b.iter(|| {
+            slhdsa::verify_192f(black_box(message), black_box(&sig192f), black_box(&pk192f)).is_ok()
+        })
+    });
+
+    // ── Category 5: SLH-DSA-SHAKE-256s ──
+    group.bench_function("slhdsa-256s-keygen", |b| {
+        b.iter(|| slhdsa::generate_keypair_256s_from_seed(black_box(&seed)).unwrap())
+    });
+    let (pk256s, sk256s) = slhdsa::generate_keypair_256s_from_seed(&seed).unwrap();
+    // 256s signing is multi-second in pure Rust — minimum sample size.
+    group.sample_size(10);
+    group.measurement_time(Duration::from_secs(30));
+    group.bench_function("slhdsa-256s-sign", |b| {
+        b.iter(|| slhdsa::sign_256s(black_box(message), black_box(&sk256s)).unwrap())
+    });
+    let sig256s = slhdsa::sign_256s(message, &sk256s).unwrap();
+    group.sample_size(50);
+    group.measurement_time(Duration::from_secs(10));
+    group.bench_function("slhdsa-256s-verify", |b| {
+        b.iter(|| {
+            slhdsa::verify_256s(black_box(message), black_box(&sig256s), black_box(&pk256s)).is_ok()
+        })
+    });
+
+    // ── Category 5: SLH-DSA-SHAKE-256f ──
+    group.bench_function("slhdsa-256f-keygen", |b| {
+        b.iter(|| slhdsa::generate_keypair_256f_from_seed(black_box(&seed)).unwrap())
+    });
+    let (_, sk256f) = slhdsa::generate_keypair_256f_from_seed(&seed).unwrap();
+    // 256f signing is ~0.6 s — reduced sampling.
+    group.sample_size(30);
+    group.measurement_time(Duration::from_secs(10));
+    group.bench_function("slhdsa-256f-sign", |b| {
+        b.iter(|| slhdsa::sign_256f(black_box(message), black_box(&sk256f)).unwrap())
+    });
+    let sig256f = slhdsa::sign_256f(message, &sk256f).unwrap();
+    group.sample_size(50);
+    group.measurement_time(Duration::from_secs(10));
+    group.bench_function("slhdsa-256f-verify", |b| {
+        b.iter(|| {
+            slhdsa::verify_256f(black_box(message), black_box(&sig256f), black_box(&pk256f)).is_ok()
+        })
+    });
+
+    // ── The root-of-trust hybrid: Ed448 + SLH-DSA-256s ──
+    group.sample_size(10);
+    group.measurement_time(Duration::from_secs(30));
+    group.bench_function("hybrid-256s-sign-deterministic", |b| {
+        b.iter(|| Ed448SlhDsa256s::sign(black_box(&ed_sk), black_box(&sk256s), black_box(message)))
+    });
+
+    // ── The fast-family representative: Ed448 + SLH-DSA-192f ──
+    let (_, slh_sk_192f) = slhdsa::generate_keypair_192f_from_seed(&seed).unwrap();
+    group.sample_size(30);
+    group.measurement_time(Duration::from_secs(10));
+    group.bench_function("hybrid-192f-sign-deterministic", |b| {
+        b.iter(|| {
+            Ed448SlhDsa192f::sign(
+                black_box(&ed_sk),
+                black_box(&slh_sk_192f),
+                black_box(message),
+            )
+        })
+    });
+
+    group.finish();
+}
+
 criterion_group!(
     benches,
     benchmark_aead,
@@ -828,6 +947,7 @@ criterion_group!(
     benchmark_hybrid_hashes,
     benchmark_hybrid_signatures,
     benchmark_hybrid_kdf,
-    benchmark_zero_lattice
+    benchmark_zero_lattice,
+    benchmark_slhdsa_cat35
 );
 criterion_main!(benches);

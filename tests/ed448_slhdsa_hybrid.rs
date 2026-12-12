@@ -433,6 +433,57 @@ fn test_192f_roundtrip_and_sizes() {
 }
 
 #[test]
+fn test_192f_rejects_when_only_ed448_leg_valid() {
+    let (ed_sk, slh_pk, slh_sk) = keys_192f(0x42);
+    let ed_pk = ed_sk.verifying_key();
+    let msg = b"message";
+    let sig = Ed448SlhDsa192f::sign(&ed_sk, &slh_sk, msg);
+    let mut slh_bytes = sig.slh_dsa_sig.clone();
+    slh_bytes[100] ^= 0x01;
+    let forged = Ed448SlhDsa192f {
+        ed448_sig: sig.ed448_sig.clone(),
+        slh_dsa_sig: slh_bytes,
+    };
+    assert!(Ed448SlhDsa192f::verify(&ed_pk, &slh_pk, msg, &forged).is_err());
+}
+
+#[test]
+fn test_192f_cross_context_replay_resistance() {
+    let (ed_sk, _, slh_sk) = keys_192f(0x42);
+    let ed_pk = ed_sk.verifying_key();
+    let msg = b"replay target";
+    let sig = Ed448SlhDsa192f::sign(&ed_sk, &slh_sk, msg);
+    assert!(ed_pk.verify(msg, &sig.ed448_sig).is_err());
+}
+
+#[test]
+fn test_192f_hedged_signing_verifies_and_differs() {
+    let (ed_sk, slh_pk, slh_sk) = keys_192f(0x42);
+    let ed_pk = ed_sk.verifying_key();
+    let msg = b"hedged hybrid 192f";
+    let mut rng = ChaCha20Rng::from_seed([0x45u8; 32]);
+    let h1 = Ed448SlhDsa192f::sign_hedged(&ed_sk, &slh_sk, msg, &mut rng);
+    let h2 = Ed448SlhDsa192f::sign_hedged(&ed_sk, &slh_sk, msg, &mut rng);
+    assert_ne!(h1.slh_dsa_sig, h2.slh_dsa_sig);
+    assert_eq!(h1.ed448_sig.to_bytes(), h2.ed448_sig.to_bytes());
+    Ed448SlhDsa192f::verify(&ed_pk, &slh_pk, msg, &h1).expect("hedged verifies");
+    Ed448SlhDsa192f::verify(&ed_pk, &slh_pk, msg, &h2).expect("hedged verifies");
+}
+
+#[test]
+fn test_192f_serialization_roundtrip() {
+    let (ed_sk, slh_pk, slh_sk) = keys_192f(0x42);
+    let ed_pk = ed_sk.verifying_key();
+    let msg = b"wire roundtrip 192f";
+    let sig = Ed448SlhDsa192f::sign(&ed_sk, &slh_sk, msg);
+    let bytes = sig.to_bytes();
+    let back = Ed448SlhDsa192f::from_bytes(&bytes).expect("decodes");
+    Ed448SlhDsa192f::verify(&ed_pk, &slh_pk, msg, &back).expect("roundtripped verifies");
+    assert!(Ed448SlhDsa192f::from_bytes(&bytes[..100]).is_err());
+    assert!(Ed448SlhDsa192f::from_bytes(&[]).is_err());
+}
+
+#[test]
 fn test_256s_roundtrip_and_sizes() {
     let (ed_sk, slh_pk, slh_sk) = keys_256s(0x42);
     let ed_pk = ed_sk.verifying_key();
@@ -474,6 +525,29 @@ fn test_256s_serialization_roundtrip() {
 }
 
 #[test]
+fn test_256s_cross_context_replay_resistance() {
+    let (ed_sk, _, slh_sk) = keys_256s(0x42);
+    let ed_pk = ed_sk.verifying_key();
+    let msg = b"replay target";
+    let sig = Ed448SlhDsa256s::sign(&ed_sk, &slh_sk, msg);
+    assert!(ed_pk.verify(msg, &sig.ed448_sig).is_err());
+}
+
+#[test]
+fn test_256s_hedged_signing_verifies_and_differs() {
+    let (ed_sk, slh_pk, slh_sk) = keys_256s(0x42);
+    let ed_pk = ed_sk.verifying_key();
+    let msg = b"hedged hybrid 256s";
+    let mut rng = ChaCha20Rng::from_seed([0x47u8; 32]);
+    let h1 = Ed448SlhDsa256s::sign_hedged(&ed_sk, &slh_sk, msg, &mut rng);
+    let h2 = Ed448SlhDsa256s::sign_hedged(&ed_sk, &slh_sk, msg, &mut rng);
+    assert_ne!(h1.slh_dsa_sig, h2.slh_dsa_sig);
+    assert_eq!(h1.ed448_sig.to_bytes(), h2.ed448_sig.to_bytes());
+    Ed448SlhDsa256s::verify(&ed_pk, &slh_pk, msg, &h1).expect("hedged verifies");
+    Ed448SlhDsa256s::verify(&ed_pk, &slh_pk, msg, &h2).expect("hedged verifies");
+}
+
+#[test]
 fn test_256f_roundtrip_and_sizes() {
     let (ed_sk, slh_pk, slh_sk) = keys_256f(0x42);
     let ed_pk = ed_sk.verifying_key();
@@ -498,6 +572,43 @@ fn test_256f_hedged_signing_verifies_and_differs() {
     assert_eq!(h1.ed448_sig.to_bytes(), h2.ed448_sig.to_bytes());
     Ed448SlhDsa256f::verify(&ed_pk, &slh_pk, msg, &h1).expect("hedged verifies");
     Ed448SlhDsa256f::verify(&ed_pk, &slh_pk, msg, &h2).expect("hedged verifies");
+}
+
+#[test]
+fn test_256f_rejects_when_only_ed448_leg_valid() {
+    let (ed_sk, slh_pk, slh_sk) = keys_256f(0x42);
+    let ed_pk = ed_sk.verifying_key();
+    let msg = b"message";
+    let sig = Ed448SlhDsa256f::sign(&ed_sk, &slh_sk, msg);
+    let mut slh_bytes = sig.slh_dsa_sig.clone();
+    slh_bytes[100] ^= 0x01;
+    let forged = Ed448SlhDsa256f {
+        ed448_sig: sig.ed448_sig.clone(),
+        slh_dsa_sig: slh_bytes,
+    };
+    assert!(Ed448SlhDsa256f::verify(&ed_pk, &slh_pk, msg, &forged).is_err());
+}
+
+#[test]
+fn test_256f_cross_context_replay_resistance() {
+    let (ed_sk, _, slh_sk) = keys_256f(0x42);
+    let ed_pk = ed_sk.verifying_key();
+    let msg = b"replay target";
+    let sig = Ed448SlhDsa256f::sign(&ed_sk, &slh_sk, msg);
+    assert!(ed_pk.verify(msg, &sig.ed448_sig).is_err());
+}
+
+#[test]
+fn test_256f_serialization_roundtrip() {
+    let (ed_sk, slh_pk, slh_sk) = keys_256f(0x42);
+    let ed_pk = ed_sk.verifying_key();
+    let msg = b"wire roundtrip 256f";
+    let sig = Ed448SlhDsa256f::sign(&ed_sk, &slh_sk, msg);
+    let bytes = sig.to_bytes();
+    let back = Ed448SlhDsa256f::from_bytes(&bytes).expect("decodes");
+    Ed448SlhDsa256f::verify(&ed_pk, &slh_pk, msg, &back).expect("roundtripped verifies");
+    assert!(Ed448SlhDsa256f::from_bytes(&bytes[..100]).is_err());
+    assert!(Ed448SlhDsa256f::from_bytes(&[]).is_err());
 }
 
 #[test]

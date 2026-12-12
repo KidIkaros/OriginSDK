@@ -106,7 +106,8 @@ the hash function, no collision resistance needed, no lattice structure at
 all. Implemented behind the optional `slh-dsa` feature (`Shake128f` for fast
 signing and `Shake128s` for compact 7,856-byte signatures, with hedged
 `OptRand` randomization) as the third mathematical family for archival/root
-proofs.
+proofs. *(Snapshot as of this note's date: the family has since grown to
+SHAKE 192s/f and 256s/f — FIPS 205 categories 3/5 — see `CHANGELOG.md`.)*
 
 ### Ed25519 / X25519 / ChaCha20-Poly1305 / SHA-2/3 / BLAKE3 / Argon2id
 The classical components are the widely-deployed, extensively-cryptanalyzed

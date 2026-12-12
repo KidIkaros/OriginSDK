@@ -2,6 +2,24 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
+## [Unreleased]
+
+### Changed — dependency security bumps (note 32 immediate fixes #1–#2)
+
+- **falcon-rs 0.2.5 → 0.4.0:** the 0.4 line is a port of c-fn-dsa (draft FIPS 206 / FN-DSA — unpublished as of 2026-12) validated against the C reference API (every domain mode + 200 randomized cases), shipping mitigations for three generations of published Falcon side-channel attacks, with an upstream three-pass review (algebraic / adversarial / supply-chain — vendor review, not an independent audit). **Format break:** Falcon-512 private key 1281 → 1345 B, Falcon-1024 2305 → 2369 B; signatures are fixed-size padded only (666 / 1280 B, header 0x30+logn) — the pre-0.4 constant-time 809/1577 B format is no longer produced or accepted; `FalconError` is non-exhaustive with `FaultDetected` (signing self-verifies; a fault is a security event). `seed::derive_verifying_keys` requires the exact 4162-byte packed form and rejects older blobs with a re-derive-from-seed error instead of mis-splitting them. Golden vectors: the six Falcon digests regenerated under 0.4.0.
+- **hqc-kem 0.1.0-rc.0 → 0.1.0-rc.2:** tracks the official HQC reference at 161cd4f (post-v5.0.0 sampling update), with all 100 official KAT vectors per level verified upstream.
+- **Provenance truth batch:** the unverifiable "FIPS 207" label is replaced everywhere with the citable provenance — HQC v5.0.0 specification (2026-10-12 revision), selected per NIST IR 8545; FIPS 207 is forthcoming, unpublished as of 2026-12. The falcon-rs "security audited" / "passes all KATs" claims are replaced with the precise provenance above. Labels updated across Cargo.toml, module docs, the feature table, and `AlgorithmId` variant docs.
+
+### Added — evidence batch (note 32 immediate fixes #3–#4)
+
+- **CMT-1..CMT-4 commitment games** (`tests/aead_commitment.rs`): adversarial searches for two distinct input tuples producing the same ciphertext+tag against ChaCha20-BLAKE3, from CMT-1 (ciphertext binds the key) through CMT-4 (full context: key, nonce, associated data, message — the target grade for messaging and notary surfaces). Pins the structural binding, cross-opening rejection on every dimension, the empty-plaintext edge, and deterministic reproducibility. Honest scope in the test docs: structural evidence, not a computationally bounded adversary.
+- **Hybrid KEM combiner argument page** (`docs/PROOF-NOTE-hybrid-kem-combiner.md`): the either-leg assumption stated precisely; mirrors X-Wing's two-case structure (Barbosa, Connolly, Duarte, Kaiser, Schwabe, Varner, Westerbaan — IACR Communications in Cryptology 1(1), 2024, DOI 10.62056/a3qj89n4e) with the authors' "concrete construction" caveat carried over; resolves note 32 gap one in code (v2/v2-dual bind every ciphertext and recipient public key directly in the KDF salt); names what remains unproven (XOR-of-KDFs reduction, X25519 min-entropy accounting, PSK coupling, AKE composition).
+
+### Added — coverage for the v0.18.0 signing family
+
+- **Category-3/5 benchmarks** (`benches/crypto_benchmarks.rs`, group `slhdsa-cat35`): keygen/sign/verify for SLH-DSA-SHAKE-192s/f and 256s/f, plus the Ed448+256s root-of-trust hybrid and the Ed448+192f fast-family representative.
+- **Zero-lattice hybrid wire golden vectors** (`tests/format_golden_vectors.rs`): SHA3-256 digests pin the deterministic-mode serialization of all six zero-lattice hybrid constructions; `FORMAT_REGISTRY.md` gains entry 8b documenting the layout, sizes, AlgorithmId bindings, and the deliberate magic/version deviation (the envelope's AlgorithmId layer carries the versioning).
+
 ## [0.18.0] — 2026-12-11
 
 ### Added — SLH-DSA-SHAKE category-3/5 parameter sets + zero-lattice hybrid escalation (feature `slh-dsa`)

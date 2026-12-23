@@ -24,10 +24,12 @@ use origin_crypto_sdk::pqc::slhdsa::{
     generate_keypair_128s_from_seed, generate_keypair_192f_from_seed,
     generate_keypair_192s_from_seed, generate_keypair_256f_from_seed,
     generate_keypair_256s_from_seed, generate_keypair_from_seed, sign, sign_128s, sign_128s_hedged,
-    sign_192f, sign_192f_hedged, sign_192s, sign_192s_hedged, sign_256f, sign_256f_hedged,
-    sign_256s, sign_256s_hedged, sign_hedged, sizes, verify, verify_128s, verify_192f, verify_192s,
-    verify_256f, verify_256s,
+    sign_128s_hedged_with_entropy, sign_192f, sign_192f_hedged, sign_192s, sign_192s_hedged,
+    sign_192s_hedged_with_entropy, sign_256f, sign_256f_hedged, sign_256s, sign_256s_hedged,
+    sign_256s_hedged_with_entropy, sign_hedged, sign_hedged_with_entropy, sizes, verify,
+    verify_128s, verify_192f, verify_192s, verify_256f, verify_256s,
 };
+use rand::RngCore as _;
 
 #[test]
 fn test_slhdsa_keypair_deterministic() {
@@ -272,4 +274,78 @@ fn test_slhdsa_set_sizes_match_fips_205_table_2() {
     assert_eq!(sizes::PRIVATE_KEY_256, 128);
     assert_eq!(sizes::SIGNATURE_256S, 29_792);
     assert_eq!(sizes::SIGNATURE_256F, 49_856);
+}
+
+// ── Entropy-explicit hedged signing (v0.20.0) ─────────────────────────
+
+#[test]
+fn test_entropy_rng_equivalence_128f() {
+    // The rng wrapper must be byte-exact equivalent to the entropy variant fed
+    // with the same bytes the rng would have produced.
+    let seed = [0x55u8; 32];
+    let (_, sk) = generate_keypair_from_seed(&seed).unwrap();
+    let msg = b"entropy-equivalence";
+
+    let mut probe = ChaCha20Rng::from_seed([0x11u8; 32]);
+    let mut ent = [0u8; 16];
+    probe.fill_bytes(&mut ent);
+    let sig_entropy = sign_hedged_with_entropy(msg, &sk, &ent).unwrap();
+
+    let mut rng = ChaCha20Rng::from_seed([0x11u8; 32]);
+    let sig_rng = sign_hedged(msg, &sk, &mut rng).unwrap();
+
+    assert_eq!(sig_entropy, sig_rng);
+}
+
+#[test]
+fn test_entropy_determinism_and_distinctness() {
+    let seed = [0x55u8; 32];
+    let (pk, sk) = generate_keypair_from_seed(&seed).unwrap();
+    let msg = b"entropy-determinism";
+
+    let ent_a = [0x01u8; 16];
+    let ent_b = [0x02u8; 16];
+    let s1 = sign_hedged_with_entropy(msg, &sk, &ent_a).unwrap();
+    let s2 = sign_hedged_with_entropy(msg, &sk, &ent_a).unwrap();
+    let s3 = sign_hedged_with_entropy(msg, &sk, &ent_b).unwrap();
+
+    assert_eq!(s1, s2, "same entropy must yield identical signatures");
+    assert_ne!(s1, s3, "distinct entropy must randomize the signature");
+    assert!(verify(msg, &s1, &pk).is_ok());
+    assert!(verify(msg, &s3, &pk).is_ok());
+}
+
+#[test]
+fn test_entropy_zero_still_valid() {
+    // Documented degradation: constant entropy loses the fault-injection hedge
+    // but the signature must remain valid (deterministic-equivalent signing).
+    let seed = [0x55u8; 32];
+    let (pk, sk) = generate_keypair_from_seed(&seed).unwrap();
+    let msg = b"zero-entropy";
+    let sig = sign_hedged_with_entropy(msg, &sk, &[0u8; 16]).unwrap();
+    assert!(verify(msg, &sig, &pk).is_ok());
+}
+
+#[test]
+fn test_entropy_param_set_sizes_compile_and_verify() {
+    // One sign per entropy size class (16/24/32) proves the per-parameter-set
+    // widths are wired correctly. `s` variants chosen because downstream
+    // (origin-passport) consumes exactly these.
+    let seed = [0x77u8; 32];
+    let (pk128, sk128) = generate_keypair_128s_from_seed(&seed).unwrap();
+    let (pk192, sk192) = generate_keypair_192s_from_seed(&seed).unwrap();
+    let (pk256, sk256) = generate_keypair_256s_from_seed(&seed).unwrap();
+    let msg = b"size-class";
+
+    let s128 = sign_128s_hedged_with_entropy(msg, &sk128, &[7u8; 16]).unwrap();
+    assert_eq!(s128.len(), sizes::SIGNATURE_128S);
+    assert!(verify_128s(msg, &s128, &pk128).is_ok());
+
+    let s192 = sign_192s_hedged_with_entropy(msg, &sk192, &[7u8; 24]).unwrap();
+    assert_eq!(s192.len(), sizes::SIGNATURE_192S);
+    assert!(verify_192s(msg, &s192, &pk192).is_ok());
+
+    let s256 = sign_256s_hedged_with_entropy(msg, &sk256, &[7u8; 32]).unwrap();
+    assert_eq!(s256.len(), sizes::SIGNATURE_256S);
+    assert!(verify_256s(msg, &s256, &pk256).is_ok());
 }

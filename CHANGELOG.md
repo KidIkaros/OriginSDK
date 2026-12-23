@@ -2,7 +2,21 @@
 
 All notable changes to origin-crypto-sdk will be documented in this file.
 
+## [0.20.0] — 2026-12-22
+
+### Added — entropy-explicit hedged signing (downstream sans-I/O boundary closure)
+
+- **`sign_*_hedged_with_entropy` free functions and `sign_hedged_with_entropy` methods for all six SLH-DSA parameter sets** (`src/pqc/slhdsa.rs`): the hedged (`OptRand`) signing path now accepts caller-supplied entropy as a fixed-width array — 16 bytes for SHAKE-128 parameter sets, 24 for SHAKE-192, 32 for SHAKE-256 — instead of only a `rand 0.8` `RngCore` object. The existing `sign_*_hedged` RNG variants are unchanged in behavior and now delegate: fill entropy, call the entropy-explicit variant, zeroize. This is the SDK's downstream entropy boundary for sandboxed verifiers and for dependents enforcing a no-direct-`rand` supply-chain rule; `origin-passport` consumes it to drop its last direct `rand` dependency.
+- **`try_sign_hedged_with_entropy` for all six `Ed448 + SLH-DSA` hybrid constructions** (`src/signing/hybrid/constructions.rs`): same contract at the hybrid level. The Ed448 leg is always deterministic (RFC 8032); only the SLH-DSA leg consumes `opt_rand`.
+- **Entropy contract (documented on every variant):** `opt_rand` MUST be freshly generated uniform randomness (e.g. from [`fill_random`]); reused or constant entropy degrades the hedge toward deterministic signing — signatures remain valid and unforgeable, but fault-injection resistance is reduced. The caller retains ownership and zeroization responsibility.
+- **Tests:** rng/entropy byte-exact equivalence, determinism and distinctness, zero-entropy validity-degradation, per-size-class width proofs, hybrid roundtrips — `tests/slhdsa_signing.rs`, `tests/ed448_slhdsa_hybrid.rs`.
+
+### Changed — licensing
+
+- **Dual-licensed: `Apache-2.0 AND LicenseRef-MITNC-1.0`** (MIT + NO CLAUDE License, https://github.com/the-shop/mitnc). Both licenses apply simultaneously: everyone keeps full Apache-2.0 freedoms except Anthropic, PBC, its affiliates, agents, and automated systems, which receive no license or right of any kind — including crawling, training, evaluation, benchmarking, or distillation. Versions up to and including 0.19.0 remain available under Apache-2.0 only; the dual license takes effect from this release forward.
+
 ## [0.19.0] — 2026-12-12
+
 
 ### Changed — dependency security bumps (note 32 immediate fixes #1–#2)
 

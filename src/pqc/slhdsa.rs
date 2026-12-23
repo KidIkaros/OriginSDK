@@ -142,6 +142,15 @@ impl SlhDsaPrivateKey {
     ) -> Result<Vec<u8>> {
         sign_hedged(message, self, rng)
     }
+
+    /// Sign with caller-supplied hedged `OptRand` entropy (entropy-explicit
+    /// form of [`Self::sign_hedged`]). `opt_rand` MUST be freshly generated uniform
+    /// randomness (e.g. from [`crate::fill_random`]); reused or constant entropy
+    /// degrades the hedge toward deterministic signing. The caller retains
+    /// ownership of `opt_rand` and is responsible for zeroizing it.
+    pub fn sign_hedged_with_entropy(&self, message: &[u8], opt_rand: &[u8; 16]) -> Result<Vec<u8>> {
+        sign_hedged_with_entropy(message, self, opt_rand)
+    }
 }
 
 /// Deterministic key generation from a 32-byte seed.
@@ -195,6 +204,24 @@ pub fn sign_hedged<R: RngCore + CryptoRng>(
     private_key: &SlhDsaPrivateKey,
     rng: &mut R,
 ) -> Result<Vec<u8>> {
+    let mut opt_rand = [0u8; 16];
+    rng.fill_bytes(&mut opt_rand);
+    let out = sign_hedged_with_entropy(message, private_key, &opt_rand);
+    opt_rand.zeroize();
+    out
+}
+
+/// Sign a message with caller-supplied hedged `OptRand` entropy (entropy-explicit
+/// form of [`sign_hedged`]). `opt_rand` MUST be freshly generated uniform randomness
+/// (e.g. from [`crate::fill_random`]). Reused or constant entropy degrades the
+/// hedge toward deterministic-plus-constant signing: signatures remain valid
+/// and unforgeable, but fault-injection resistance is reduced. The caller
+/// retains ownership of `opt_rand` and is responsible for zeroizing it.
+pub fn sign_hedged_with_entropy(
+    message: &[u8],
+    private_key: &SlhDsaPrivateKey,
+    opt_rand: &[u8; 16],
+) -> Result<Vec<u8>> {
     let sk_bytes: [u8; sizes::PRIVATE_KEY] = private_key
         .as_bytes()
         .try_into()
@@ -203,10 +230,7 @@ pub fn sign_hedged<R: RngCore + CryptoRng>(
     let sk = SigningKey::<Shake128f>::try_from(&sk_bytes[..])
         .map_err(|e| CryptoError::InvalidKey(format!("Invalid SLH-DSA secret key: {:?}", e)))?;
 
-    let mut opt_rand = [0u8; 16];
-    rng.fill_bytes(&mut opt_rand);
-    let sig_res = sk.try_sign_with_context(message, &[], Some(&opt_rand));
-    opt_rand.zeroize();
+    let sig_res = sk.try_sign_with_context(message, &[], Some(&opt_rand[..]));
 
     let sig = sig_res.map_err(|e| CryptoError::Pqc(format!("SLH-DSA signing failed: {:?}", e)))?;
     Ok(sig.to_bytes().to_vec())
@@ -321,6 +345,15 @@ impl SlhDsa128sPrivateKey {
     ) -> Result<Vec<u8>> {
         sign_128s_hedged(message, self, rng)
     }
+
+    /// Sign with caller-supplied hedged `OptRand` entropy (entropy-explicit
+    /// form of [`Self::sign_hedged`]). `opt_rand` MUST be freshly generated uniform
+    /// randomness (e.g. from [`crate::fill_random`]); reused or constant entropy
+    /// degrades the hedge toward deterministic signing. The caller retains
+    /// ownership of `opt_rand` and is responsible for zeroizing it.
+    pub fn sign_hedged_with_entropy(&self, message: &[u8], opt_rand: &[u8; 16]) -> Result<Vec<u8>> {
+        sign_128s_hedged_with_entropy(message, self, opt_rand)
+    }
 }
 
 /// Deterministic `SLH-DSA-SHAKE-128s` key generation from a 32-byte seed.
@@ -380,6 +413,24 @@ pub fn sign_128s_hedged<R: RngCore + CryptoRng>(
     private_key: &SlhDsa128sPrivateKey,
     rng: &mut R,
 ) -> Result<Vec<u8>> {
+    let mut opt_rand = [0u8; 16];
+    rng.fill_bytes(&mut opt_rand);
+    let out = sign_128s_hedged_with_entropy(message, private_key, &opt_rand);
+    opt_rand.zeroize();
+    out
+}
+
+/// Sign a message with caller-supplied hedged `OptRand` entropy (entropy-explicit
+/// form of [`sign_128s_hedged`]). `opt_rand` MUST be freshly generated uniform randomness
+/// (e.g. from [`crate::fill_random`]). Reused or constant entropy degrades the
+/// hedge toward deterministic-plus-constant signing: signatures remain valid
+/// and unforgeable, but fault-injection resistance is reduced. The caller
+/// retains ownership of `opt_rand` and is responsible for zeroizing it.
+pub fn sign_128s_hedged_with_entropy(
+    message: &[u8],
+    private_key: &SlhDsa128sPrivateKey,
+    opt_rand: &[u8; 16],
+) -> Result<Vec<u8>> {
     let sk_bytes: [u8; sizes::PRIVATE_KEY] = private_key
         .as_bytes()
         .try_into()
@@ -389,10 +440,7 @@ pub fn sign_128s_hedged<R: RngCore + CryptoRng>(
         CryptoError::InvalidKey(format!("Invalid SLH-DSA-128s secret key: {:?}", e))
     })?;
 
-    let mut opt_rand = [0u8; 16];
-    rng.fill_bytes(&mut opt_rand);
-    let sig_res = sk.try_sign_with_context(message, &[], Some(&opt_rand));
-    opt_rand.zeroize();
+    let sig_res = sk.try_sign_with_context(message, &[], Some(&opt_rand[..]));
 
     let sig =
         sig_res.map_err(|e| CryptoError::Pqc(format!("SLH-DSA-128s signing failed: {:?}", e)))?;
@@ -513,6 +561,15 @@ impl SlhDsa192sPrivateKey {
     ) -> Result<Vec<u8>> {
         sign_192s_hedged(message, self, rng)
     }
+
+    /// Sign with caller-supplied hedged `OptRand` entropy (entropy-explicit
+    /// form of [`Self::sign_hedged`]). `opt_rand` MUST be freshly generated uniform
+    /// randomness (e.g. from [`crate::fill_random`]); reused or constant entropy
+    /// degrades the hedge toward deterministic signing. The caller retains
+    /// ownership of `opt_rand` and is responsible for zeroizing it.
+    pub fn sign_hedged_with_entropy(&self, message: &[u8], opt_rand: &[u8; 24]) -> Result<Vec<u8>> {
+        sign_192s_hedged_with_entropy(message, self, opt_rand)
+    }
 }
 
 /// Deterministic `SLH-DSA-SHAKE-192s` key generation from a 32-byte seed.
@@ -575,6 +632,24 @@ pub fn sign_192s_hedged<R: RngCore + CryptoRng>(
     private_key: &SlhDsa192sPrivateKey,
     rng: &mut R,
 ) -> Result<Vec<u8>> {
+    let mut opt_rand = [0u8; 24];
+    rng.fill_bytes(&mut opt_rand);
+    let out = sign_192s_hedged_with_entropy(message, private_key, &opt_rand);
+    opt_rand.zeroize();
+    out
+}
+
+/// Sign a message with caller-supplied hedged `OptRand` entropy (entropy-explicit
+/// form of [`sign_192s_hedged`]). `opt_rand` MUST be freshly generated uniform randomness
+/// (e.g. from [`crate::fill_random`]). Reused or constant entropy degrades the
+/// hedge toward deterministic-plus-constant signing: signatures remain valid
+/// and unforgeable, but fault-injection resistance is reduced. The caller
+/// retains ownership of `opt_rand` and is responsible for zeroizing it.
+pub fn sign_192s_hedged_with_entropy(
+    message: &[u8],
+    private_key: &SlhDsa192sPrivateKey,
+    opt_rand: &[u8; 24],
+) -> Result<Vec<u8>> {
     let sk_bytes: [u8; sizes::PRIVATE_KEY_192] = private_key
         .as_bytes()
         .try_into()
@@ -584,10 +659,7 @@ pub fn sign_192s_hedged<R: RngCore + CryptoRng>(
         CryptoError::InvalidKey(format!("Invalid SLH-DSA-192s secret key: {:?}", e))
     })?;
 
-    let mut opt_rand = [0u8; 24];
-    rng.fill_bytes(&mut opt_rand);
-    let sig_res = sk.try_sign_with_context(message, &[], Some(&opt_rand));
-    opt_rand.zeroize();
+    let sig_res = sk.try_sign_with_context(message, &[], Some(&opt_rand[..]));
 
     let sig =
         sig_res.map_err(|e| CryptoError::Pqc(format!("SLH-DSA-192s signing failed: {:?}", e)))?;
@@ -708,6 +780,15 @@ impl SlhDsa192fPrivateKey {
     ) -> Result<Vec<u8>> {
         sign_192f_hedged(message, self, rng)
     }
+
+    /// Sign with caller-supplied hedged `OptRand` entropy (entropy-explicit
+    /// form of [`Self::sign_hedged`]). `opt_rand` MUST be freshly generated uniform
+    /// randomness (e.g. from [`crate::fill_random`]); reused or constant entropy
+    /// degrades the hedge toward deterministic signing. The caller retains
+    /// ownership of `opt_rand` and is responsible for zeroizing it.
+    pub fn sign_hedged_with_entropy(&self, message: &[u8], opt_rand: &[u8; 24]) -> Result<Vec<u8>> {
+        sign_192f_hedged_with_entropy(message, self, opt_rand)
+    }
 }
 
 /// Deterministic `SLH-DSA-SHAKE-192f` key generation from a 32-byte seed.
@@ -770,6 +851,24 @@ pub fn sign_192f_hedged<R: RngCore + CryptoRng>(
     private_key: &SlhDsa192fPrivateKey,
     rng: &mut R,
 ) -> Result<Vec<u8>> {
+    let mut opt_rand = [0u8; 24];
+    rng.fill_bytes(&mut opt_rand);
+    let out = sign_192f_hedged_with_entropy(message, private_key, &opt_rand);
+    opt_rand.zeroize();
+    out
+}
+
+/// Sign a message with caller-supplied hedged `OptRand` entropy (entropy-explicit
+/// form of [`sign_192f_hedged`]). `opt_rand` MUST be freshly generated uniform randomness
+/// (e.g. from [`crate::fill_random`]). Reused or constant entropy degrades the
+/// hedge toward deterministic-plus-constant signing: signatures remain valid
+/// and unforgeable, but fault-injection resistance is reduced. The caller
+/// retains ownership of `opt_rand` and is responsible for zeroizing it.
+pub fn sign_192f_hedged_with_entropy(
+    message: &[u8],
+    private_key: &SlhDsa192fPrivateKey,
+    opt_rand: &[u8; 24],
+) -> Result<Vec<u8>> {
     let sk_bytes: [u8; sizes::PRIVATE_KEY_192] = private_key
         .as_bytes()
         .try_into()
@@ -779,10 +878,7 @@ pub fn sign_192f_hedged<R: RngCore + CryptoRng>(
         CryptoError::InvalidKey(format!("Invalid SLH-DSA-192f secret key: {:?}", e))
     })?;
 
-    let mut opt_rand = [0u8; 24];
-    rng.fill_bytes(&mut opt_rand);
-    let sig_res = sk.try_sign_with_context(message, &[], Some(&opt_rand));
-    opt_rand.zeroize();
+    let sig_res = sk.try_sign_with_context(message, &[], Some(&opt_rand[..]));
 
     let sig =
         sig_res.map_err(|e| CryptoError::Pqc(format!("SLH-DSA-192f signing failed: {:?}", e)))?;
@@ -903,6 +999,15 @@ impl SlhDsa256sPrivateKey {
     ) -> Result<Vec<u8>> {
         sign_256s_hedged(message, self, rng)
     }
+
+    /// Sign with caller-supplied hedged `OptRand` entropy (entropy-explicit
+    /// form of [`Self::sign_hedged`]). `opt_rand` MUST be freshly generated uniform
+    /// randomness (e.g. from [`crate::fill_random`]); reused or constant entropy
+    /// degrades the hedge toward deterministic signing. The caller retains
+    /// ownership of `opt_rand` and is responsible for zeroizing it.
+    pub fn sign_hedged_with_entropy(&self, message: &[u8], opt_rand: &[u8; 32]) -> Result<Vec<u8>> {
+        sign_256s_hedged_with_entropy(message, self, opt_rand)
+    }
 }
 
 /// Deterministic `SLH-DSA-SHAKE-256s` key generation from a 32-byte seed.
@@ -965,6 +1070,24 @@ pub fn sign_256s_hedged<R: RngCore + CryptoRng>(
     private_key: &SlhDsa256sPrivateKey,
     rng: &mut R,
 ) -> Result<Vec<u8>> {
+    let mut opt_rand = [0u8; 32];
+    rng.fill_bytes(&mut opt_rand);
+    let out = sign_256s_hedged_with_entropy(message, private_key, &opt_rand);
+    opt_rand.zeroize();
+    out
+}
+
+/// Sign a message with caller-supplied hedged `OptRand` entropy (entropy-explicit
+/// form of [`sign_256s_hedged`]). `opt_rand` MUST be freshly generated uniform randomness
+/// (e.g. from [`crate::fill_random`]). Reused or constant entropy degrades the
+/// hedge toward deterministic-plus-constant signing: signatures remain valid
+/// and unforgeable, but fault-injection resistance is reduced. The caller
+/// retains ownership of `opt_rand` and is responsible for zeroizing it.
+pub fn sign_256s_hedged_with_entropy(
+    message: &[u8],
+    private_key: &SlhDsa256sPrivateKey,
+    opt_rand: &[u8; 32],
+) -> Result<Vec<u8>> {
     let sk_bytes: [u8; sizes::PRIVATE_KEY_256] = private_key
         .as_bytes()
         .try_into()
@@ -974,10 +1097,7 @@ pub fn sign_256s_hedged<R: RngCore + CryptoRng>(
         CryptoError::InvalidKey(format!("Invalid SLH-DSA-256s secret key: {:?}", e))
     })?;
 
-    let mut opt_rand = [0u8; 32];
-    rng.fill_bytes(&mut opt_rand);
-    let sig_res = sk.try_sign_with_context(message, &[], Some(&opt_rand));
-    opt_rand.zeroize();
+    let sig_res = sk.try_sign_with_context(message, &[], Some(&opt_rand[..]));
 
     let sig =
         sig_res.map_err(|e| CryptoError::Pqc(format!("SLH-DSA-256s signing failed: {:?}", e)))?;
@@ -1098,6 +1218,15 @@ impl SlhDsa256fPrivateKey {
     ) -> Result<Vec<u8>> {
         sign_256f_hedged(message, self, rng)
     }
+
+    /// Sign with caller-supplied hedged `OptRand` entropy (entropy-explicit
+    /// form of [`Self::sign_hedged`]). `opt_rand` MUST be freshly generated uniform
+    /// randomness (e.g. from [`crate::fill_random`]); reused or constant entropy
+    /// degrades the hedge toward deterministic signing. The caller retains
+    /// ownership of `opt_rand` and is responsible for zeroizing it.
+    pub fn sign_hedged_with_entropy(&self, message: &[u8], opt_rand: &[u8; 32]) -> Result<Vec<u8>> {
+        sign_256f_hedged_with_entropy(message, self, opt_rand)
+    }
 }
 
 /// Deterministic `SLH-DSA-SHAKE-256f` key generation from a 32-byte seed.
@@ -1160,6 +1289,24 @@ pub fn sign_256f_hedged<R: RngCore + CryptoRng>(
     private_key: &SlhDsa256fPrivateKey,
     rng: &mut R,
 ) -> Result<Vec<u8>> {
+    let mut opt_rand = [0u8; 32];
+    rng.fill_bytes(&mut opt_rand);
+    let out = sign_256f_hedged_with_entropy(message, private_key, &opt_rand);
+    opt_rand.zeroize();
+    out
+}
+
+/// Sign a message with caller-supplied hedged `OptRand` entropy (entropy-explicit
+/// form of [`sign_256f_hedged`]). `opt_rand` MUST be freshly generated uniform randomness
+/// (e.g. from [`crate::fill_random`]). Reused or constant entropy degrades the
+/// hedge toward deterministic-plus-constant signing: signatures remain valid
+/// and unforgeable, but fault-injection resistance is reduced. The caller
+/// retains ownership of `opt_rand` and is responsible for zeroizing it.
+pub fn sign_256f_hedged_with_entropy(
+    message: &[u8],
+    private_key: &SlhDsa256fPrivateKey,
+    opt_rand: &[u8; 32],
+) -> Result<Vec<u8>> {
     let sk_bytes: [u8; sizes::PRIVATE_KEY_256] = private_key
         .as_bytes()
         .try_into()
@@ -1169,10 +1316,7 @@ pub fn sign_256f_hedged<R: RngCore + CryptoRng>(
         CryptoError::InvalidKey(format!("Invalid SLH-DSA-256f secret key: {:?}", e))
     })?;
 
-    let mut opt_rand = [0u8; 32];
-    rng.fill_bytes(&mut opt_rand);
-    let sig_res = sk.try_sign_with_context(message, &[], Some(&opt_rand));
-    opt_rand.zeroize();
+    let sig_res = sk.try_sign_with_context(message, &[], Some(&opt_rand[..]));
 
     let sig =
         sig_res.map_err(|e| CryptoError::Pqc(format!("SLH-DSA-256f signing failed: {:?}", e)))?;

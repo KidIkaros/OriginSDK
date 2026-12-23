@@ -630,3 +630,48 @@ fn test_high_level_variants_do_not_interoperate() {
     assert_ne!(sig_256.to_bytes().len(), sig_f.to_bytes().len());
     assert!(Ed448SlhDsa192s::from_bytes(&sig_256.to_bytes()).is_err());
 }
+
+// ── Entropy-explicit hybrid hedged signing (v0.20.0) ──────────────────
+
+#[test]
+fn test_entropy_hybrid_roundtrip_128s() {
+    let ed_sk = ed448_key(0x42);
+    let ed_pk = ed_sk.verifying_key();
+    let (slh_pk, slh_sk) = generate_keypair_128s_from_seed(&[0x77u8; 32]).unwrap();
+    let msg = b"hybrid entropy roundtrip";
+
+    let sig = Ed448SlhDsa128s::try_sign_hedged_with_entropy(&ed_sk, &slh_sk, msg, &[9u8; 16])
+        .expect("entropy sign");
+    Ed448SlhDsa128s::verify(&ed_pk, &slh_pk, msg, &sig).expect("verify");
+
+    // Same inputs + same entropy must be byte-identical (Ed448 deterministic +
+    // SLH-DSA entropy deterministic).
+    let sig2 = Ed448SlhDsa128s::try_sign_hedged_with_entropy(&ed_sk, &slh_sk, msg, &[9u8; 16])
+        .expect("entropy sign");
+    assert_eq!(sig.to_bytes(), sig2.to_bytes());
+
+    // Distinct entropy randomizes only the SLH-DSA leg; both verify.
+    let sig3 = Ed448SlhDsa128s::try_sign_hedged_with_entropy(&ed_sk, &slh_sk, msg, &[8u8; 16])
+        .expect("entropy sign");
+    assert_ne!(sig.to_bytes(), sig3.to_bytes());
+    Ed448SlhDsa128s::verify(&ed_pk, &slh_pk, msg, &sig3).expect("verify");
+}
+
+#[test]
+fn test_entropy_hybrid_sizes_compile() {
+    // Compile-time width proof for the remaining entropy size classes: 192 → 24
+    // bytes, 256 → 32 bytes. A wrong-width array simply does not typecheck.
+    let ed_sk = ed448_key(0x43);
+    let ed_pk = ed_sk.verifying_key();
+    let (slh192_pk, slh192_sk) = generate_keypair_192s_from_seed(&[0x66u8; 32]).unwrap();
+    let (slh256_pk, slh256_sk) = generate_keypair_256s_from_seed(&[0x55u8; 32]).unwrap();
+    let msg = b"width classes";
+
+    let sig192 = Ed448SlhDsa192s::try_sign_hedged_with_entropy(&ed_sk, &slh192_sk, msg, &[3u8; 24])
+        .expect("sign 192");
+    Ed448SlhDsa192s::verify(&ed_pk, &slh192_pk, msg, &sig192).expect("verify 192");
+
+    let sig256 = Ed448SlhDsa256s::try_sign_hedged_with_entropy(&ed_sk, &slh256_sk, msg, &[4u8; 32])
+        .expect("sign 256");
+    Ed448SlhDsa256s::verify(&ed_pk, &slh256_pk, msg, &sig256).expect("verify 256");
+}

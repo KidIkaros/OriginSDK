@@ -37,13 +37,16 @@ use crate::pqc::falcon512::{
 };
 #[cfg(feature = "slh-dsa")]
 use crate::pqc::slhdsa::{
-    sign as slhdsa128f_sign, sign_128s, sign_128s_hedged, sign_192f, sign_192f_hedged, sign_192s,
-    sign_192s_hedged, sign_256f, sign_256f_hedged, sign_256s, sign_256s_hedged,
-    sign_hedged as slhdsa128f_sign_hedged, sizes as slhdsa_sizes, verify as slhdsa128f_verify,
-    verify_128s, verify_192f, verify_192s, verify_256f, verify_256s, SlhDsa128sPrivateKey,
-    SlhDsa128sPublicKey, SlhDsa192fPrivateKey, SlhDsa192fPublicKey, SlhDsa192sPrivateKey,
-    SlhDsa192sPublicKey, SlhDsa256fPrivateKey, SlhDsa256fPublicKey, SlhDsa256sPrivateKey,
-    SlhDsa256sPublicKey, SlhDsaPrivateKey, SlhDsaPublicKey,
+    sign as slhdsa128f_sign, sign_128s, sign_128s_hedged, sign_128s_hedged_with_entropy, sign_192f,
+    sign_192f_hedged, sign_192f_hedged_with_entropy, sign_192s, sign_192s_hedged,
+    sign_192s_hedged_with_entropy, sign_256f, sign_256f_hedged, sign_256f_hedged_with_entropy,
+    sign_256s, sign_256s_hedged, sign_256s_hedged_with_entropy,
+    sign_hedged as slhdsa128f_sign_hedged,
+    sign_hedged_with_entropy as slhdsa128f_sign_hedged_with_entropy, sizes as slhdsa_sizes,
+    verify as slhdsa128f_verify, verify_128s, verify_192f, verify_192s, verify_256f, verify_256s,
+    SlhDsa128sPrivateKey, SlhDsa128sPublicKey, SlhDsa192fPrivateKey, SlhDsa192fPublicKey,
+    SlhDsa192sPrivateKey, SlhDsa192sPublicKey, SlhDsa256fPrivateKey, SlhDsa256fPublicKey,
+    SlhDsa256sPrivateKey, SlhDsa256sPublicKey, SlhDsaPrivateKey, SlhDsaPublicKey,
 };
 #[cfg(any(feature = "slh-dsa", feature = "faest"))]
 use rand::{CryptoRng, RngCore};
@@ -583,6 +586,26 @@ impl Ed448SlhDsa128s {
         })
     }
 
+    /// Sign with caller-supplied hedged `OptRand` entropy on the SLH-DSA leg
+    /// (entropy-explicit form of [`Self::try_sign_hedged`]). `opt_rand` MUST be
+    /// freshly generated uniform randomness (e.g. from [`crate::fill_random`]);
+    /// reused or constant entropy degrades the hedge toward deterministic
+    /// signing. The Ed448 leg is always deterministic (RFC 8032). The caller
+    /// retains ownership of `opt_rand` and is responsible for zeroizing it.
+    pub fn try_sign_hedged_with_entropy(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa128sPrivateKey,
+        message: &[u8],
+        opt_rand: &[u8; 16],
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-128s-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            slh_dsa_sig: sign_128s_hedged_with_entropy(message, slh_sk, opt_rand)?,
+        })
+    }
+
     /// Verify both signatures - both MUST be valid.
     ///
     /// The Ed448 leg is checked first: it is orders of magnitude cheaper
@@ -712,6 +735,26 @@ impl Ed448SlhDsa128f {
         Ok(Self {
             ed448_sig: ed448_sk.sign(message),
             slh_dsa_sig: slhdsa128f_sign_hedged(message, slh_sk, rng)?,
+        })
+    }
+
+    /// Sign with caller-supplied hedged `OptRand` entropy on the SLH-DSA leg
+    /// (entropy-explicit form of [`Self::try_sign_hedged`]). `opt_rand` MUST be
+    /// freshly generated uniform randomness (e.g. from [`crate::fill_random`]);
+    /// reused or constant entropy degrades the hedge toward deterministic
+    /// signing. The Ed448 leg is always deterministic (RFC 8032). The caller
+    /// retains ownership of `opt_rand` and is responsible for zeroizing it.
+    pub fn try_sign_hedged_with_entropy(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsaPrivateKey,
+        message: &[u8],
+        opt_rand: &[u8; 16],
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-128f-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            slh_dsa_sig: slhdsa128f_sign_hedged_with_entropy(message, slh_sk, opt_rand)?,
         })
     }
 
@@ -848,6 +891,26 @@ impl Ed448SlhDsa192s {
         })
     }
 
+    /// Sign with caller-supplied hedged `OptRand` entropy on the SLH-DSA leg
+    /// (entropy-explicit form of [`Self::try_sign_hedged`]). `opt_rand` MUST be
+    /// freshly generated uniform randomness (e.g. from [`crate::fill_random`]);
+    /// reused or constant entropy degrades the hedge toward deterministic
+    /// signing. The Ed448 leg is always deterministic (RFC 8032). The caller
+    /// retains ownership of `opt_rand` and is responsible for zeroizing it.
+    pub fn try_sign_hedged_with_entropy(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa192sPrivateKey,
+        message: &[u8],
+        opt_rand: &[u8; 24],
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-192s-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            slh_dsa_sig: sign_192s_hedged_with_entropy(message, slh_sk, opt_rand)?,
+        })
+    }
+
     /// Verify both signatures - both MUST be valid.
     ///
     /// The Ed448 leg is checked first: it is orders of magnitude cheaper
@@ -971,6 +1034,26 @@ impl Ed448SlhDsa192f {
         Ok(Self {
             ed448_sig: ed448_sk.sign(message),
             slh_dsa_sig: sign_192f_hedged(message, slh_sk, rng)?,
+        })
+    }
+
+    /// Sign with caller-supplied hedged `OptRand` entropy on the SLH-DSA leg
+    /// (entropy-explicit form of [`Self::try_sign_hedged`]). `opt_rand` MUST be
+    /// freshly generated uniform randomness (e.g. from [`crate::fill_random`]);
+    /// reused or constant entropy degrades the hedge toward deterministic
+    /// signing. The Ed448 leg is always deterministic (RFC 8032). The caller
+    /// retains ownership of `opt_rand` and is responsible for zeroizing it.
+    pub fn try_sign_hedged_with_entropy(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa192fPrivateKey,
+        message: &[u8],
+        opt_rand: &[u8; 24],
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-192f-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            slh_dsa_sig: sign_192f_hedged_with_entropy(message, slh_sk, opt_rand)?,
         })
     }
 
@@ -1105,6 +1188,26 @@ impl Ed448SlhDsa256s {
         })
     }
 
+    /// Sign with caller-supplied hedged `OptRand` entropy on the SLH-DSA leg
+    /// (entropy-explicit form of [`Self::try_sign_hedged`]). `opt_rand` MUST be
+    /// freshly generated uniform randomness (e.g. from [`crate::fill_random`]);
+    /// reused or constant entropy degrades the hedge toward deterministic
+    /// signing. The Ed448 leg is always deterministic (RFC 8032). The caller
+    /// retains ownership of `opt_rand` and is responsible for zeroizing it.
+    pub fn try_sign_hedged_with_entropy(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa256sPrivateKey,
+        message: &[u8],
+        opt_rand: &[u8; 32],
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-256s-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            slh_dsa_sig: sign_256s_hedged_with_entropy(message, slh_sk, opt_rand)?,
+        })
+    }
+
     /// Verify both signatures - both MUST be valid.
     ///
     /// The Ed448 leg is checked first: it is orders of magnitude cheaper
@@ -1228,6 +1331,26 @@ impl Ed448SlhDsa256f {
         Ok(Self {
             ed448_sig: ed448_sk.sign(message),
             slh_dsa_sig: sign_256f_hedged(message, slh_sk, rng)?,
+        })
+    }
+
+    /// Sign with caller-supplied hedged `OptRand` entropy on the SLH-DSA leg
+    /// (entropy-explicit form of [`Self::try_sign_hedged`]). `opt_rand` MUST be
+    /// freshly generated uniform randomness (e.g. from [`crate::fill_random`]);
+    /// reused or constant entropy degrades the hedge toward deterministic
+    /// signing. The Ed448 leg is always deterministic (RFC 8032). The caller
+    /// retains ownership of `opt_rand` and is responsible for zeroizing it.
+    pub fn try_sign_hedged_with_entropy(
+        ed448_sk: &Ed448SigningKey,
+        slh_sk: &SlhDsa256fPrivateKey,
+        message: &[u8],
+        opt_rand: &[u8; 32],
+    ) -> Result<Self> {
+        let __hybrid_payload = hybrid_payload(b"origin-hybrid-ed448-slh-dsa-256f-v1", message);
+        let message = __hybrid_payload.as_slice();
+        Ok(Self {
+            ed448_sig: ed448_sk.sign(message),
+            slh_dsa_sig: sign_256f_hedged_with_entropy(message, slh_sk, opt_rand)?,
         })
     }
 

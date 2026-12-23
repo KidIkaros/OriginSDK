@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0
 
 //! Tests for RFC 9496 `decaf448`, `HybridEd448Sig`, and Suite `0x0007` (`Decaf448NtruHqcDualKem`).
 

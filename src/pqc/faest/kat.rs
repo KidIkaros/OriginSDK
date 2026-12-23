@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0
 //! Golden known-answer tests for FAEST-128s / FAEST-128f.
 //!
 //! Vectors are self-generated from `faest 0.3.0` with a fixed seed and message

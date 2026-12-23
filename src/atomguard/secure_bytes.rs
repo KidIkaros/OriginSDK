@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0
 
 //! Faithful port of `cryp/core/secure_bytes.py` — a wipeable buffer whose
 //! end-of-life overwrite is a SipHash-keyed stream rather than plain zeros.

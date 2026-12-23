@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0
 
 //! X25519 Diffie-Hellman key agreement (RFC 7748) — `algorithm_id 0x0602`.
 //!

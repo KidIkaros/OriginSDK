@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0
 
 //! SHA-2 family hash functions — classical digests required by external
 //! protocols (WebAuthn/FIDO2, TLS-adjacent formats, interoperability).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0
 
 //! draft-irtf-cfrg-cpace-21 Appendix B.4 known-answer tests for
 //! CPace-decaf448/SHAKE-256.

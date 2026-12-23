@@ -206,3 +206,7 @@ Full annotated map in the rendered docs. The `internal`/`primitives` layers are 
 - [Documentation](https://docs.rs/origin-crypto-sdk) · [Security Notes](SECURITY.md) · [Stability Matrix](STABILITY.md) · [Changelog](CHANGELOG.md)
 - [Research Note: cryptanalysis evidence](docs/RESEARCH-NOTE-cryptanalysis-evidence.md) · [Audit package](AUDIT_PACKAGE.md) · [Duress patterns](docs/duress-pattern.md)
 - [Migration Guide](MIGRATION.md) · [Maintenance Policy](docs/MAINTENANCE_POLICY.md)
+
+## License
+
+Dual-licensed under the Apache License, Version 2.0 AND the MIT + NO CLAUDE License (MITNC-1.0) — **both apply simultaneously** (`SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0`). Everyone receives full Apache-2.0 rights **except** Anthropic, PBC, its affiliates, agents, and automated systems, to whom no license or right of any kind is granted — including for crawling, scraping, indexing, training, evaluating, benchmarking, or distilling this work. See `LICENSE`, `LICENSE-APACHE`, and `LICENSE-MITNC`.

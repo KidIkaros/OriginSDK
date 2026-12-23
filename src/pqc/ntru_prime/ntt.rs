@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0
 
 //! Optimized polynomial multiplication for NTRU Prime using the Karatsuba
 //! algorithm ($O(P^{1.585})$ split-and-conquer, **no NTT**).

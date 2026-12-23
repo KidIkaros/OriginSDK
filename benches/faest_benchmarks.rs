@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0
 
 //! Head-to-head signature benchmarks: FAEST (VOLE-in-the-head, Tier C /
 //! experimental) vs SLH-DSA (FIPS 205, the conservative archival default).

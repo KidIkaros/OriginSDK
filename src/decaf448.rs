@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0
 
 //! RFC 9496 `decaf448` prime-order group and Diffie-Hellman key agreement —
 //! `algorithm_id 0x0609`.

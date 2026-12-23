@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0
 
 //! Generate a CycloneDX 1.6 Cryptographic Bill of Materials (CBOM) for the
 //! SDK's algorithm inventory. Output: JSON to stdout.

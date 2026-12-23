@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0
 //
 // ChaCha40 encryption — post-quantum hardened stream cipher.
 // Uses a 512-bit key with dual-state parallel ChaCha and 40 rounds.

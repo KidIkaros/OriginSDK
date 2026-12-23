@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0
 //! SDK regression test — structural constant-time check for the NTRU Prime
 //! confirmation path.
 //!

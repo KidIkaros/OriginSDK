@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0
 
 //! Migration helpers: 0.6.x sntrup761 key material → 0.7.x NIST wire format.
 //!

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0
 
 //! CPace password-authenticated key exchange over RFC 9496 `decaf448` with SHAKE-256.
 //!

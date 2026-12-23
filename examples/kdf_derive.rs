@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0
 //
 // Key derivation: Argon2id (password → key) and HKDF-SHA3-256 (key → subkeys).
 //

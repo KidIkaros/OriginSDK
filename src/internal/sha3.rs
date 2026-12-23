@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0
 
 //! Native SHA3-256 and SHA3-512 implementation — replacement for `sha3` crate.
 //!

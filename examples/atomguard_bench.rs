@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0
 
 //! Atomguard benchmark — Rust port performance vs the cryp Python baseline.
 //! Run with: cargo run --release --features atomguard --example atomguard_bench

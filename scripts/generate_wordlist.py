@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: Apache-2.0 AND LicenseRef-MITNC-1.0
 """
 Generator for the default Unicode wordlist used by
 `origin_crypto_sdk::recovery::unicode_cipher` (Phase 0).
